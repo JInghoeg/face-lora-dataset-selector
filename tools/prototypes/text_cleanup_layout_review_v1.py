@@ -106,10 +106,6 @@ class TextCleanupPrototype(QWidget):
         self.summary.setStyleSheet("color:#526575;")
         header.addWidget(self.summary)
 
-        self.batch = PrimaryPushButton("批量处理到新目录")
-        self.batch.setMinimumHeight(40)
-        self.batch.setMinimumWidth(165)
-        header.addWidget(self.batch)
         root.addLayout(header)
 
         context = SimpleCardWidget()
@@ -217,8 +213,8 @@ class TextCleanupPrototype(QWidget):
         params.setStyleSheet("color:#697582;")
         repair.addWidget(params)
 
-        preview_repair = PushButton("预览当前修复")
-        preview_repair.setMinimumHeight(36)
+        preview_repair = PrimaryPushButton("预览当前修复")
+        preview_repair.setMinimumHeight(40)
         repair.addWidget(preview_repair)
         tools.addWidget(repair_card)
 
@@ -260,11 +256,6 @@ class TextCleanupPrototype(QWidget):
         qhead.addWidget(sort)
         qhead.addStretch(1)
 
-        select = PushButton("本页全选建议")
-        clear = TransparentPushButton("清空本页")
-        qhead.addWidget(select)
-        qhead.addWidget(clear)
-
         prev_page = TransparentPushButton("上一页")
         page = CaptionLabel("第 1/1 页 · 1–6 / 6")
         next_page = TransparentPushButton("下一页")
@@ -275,6 +266,25 @@ class TextCleanupPrototype(QWidget):
 
         self.filmstrip = Filmstrip()
         queue.addWidget(self.filmstrip)
+
+        actions = QHBoxLayout()
+        actions.setSpacing(8)
+
+        self.batch = PrimaryPushButton("批量处理到新目录")
+        self.batch.setMinimumHeight(42)
+        self.batch.setMinimumWidth(180)
+        actions.addWidget(self.batch)
+
+        select = PushButton("本页全选建议")
+        select.setMinimumHeight(40)
+        actions.addWidget(select)
+
+        clear = TransparentPushButton("清空本页")
+        clear.setMinimumHeight(40)
+        actions.addWidget(clear)
+
+        actions.addStretch(1)
+        queue.addLayout(actions)
         root.addWidget(queue_card)
 
     def _set_manual_draw(self, enabled):
