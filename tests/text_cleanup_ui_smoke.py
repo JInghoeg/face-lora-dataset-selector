@@ -46,18 +46,18 @@ def main():
     assert tab.batch_btn.parentWidget() is tab.queue_card
     assert tab.select_suggested_btn.parentWidget() is tab.queue_card
     assert tab.clear_page_btn.parentWidget() is tab.queue_card
-    assert not tab.filter_controls.isVisible()
+    assert tab.filter_controls.isHidden()
     tab.toggle_filter_controls()
-    assert tab.filter_controls.isVisible()
+    assert not tab.filter_controls.isHidden()
     tab.toggle_filter_controls()
-    assert not tab.filter_controls.isVisible()
+    assert tab.filter_controls.isHidden()
     tab.add.setChecked(True)
     assert tab.preview.add
-    assert tab.manual_state.isVisible()
+    assert not tab.manual_state.isHidden()
     assert "开启" in tab.add.text()
     tab.add.setChecked(False)
     assert not tab.preview.add
-    assert not tab.manual_state.isVisible()
+    assert tab.manual_state.isHidden()
 
     # Review navigation/sorting: zero-result records stay accessible but no
     # longer occupy the front of the default review queue.
