@@ -405,6 +405,7 @@ class SubtitleTab(QWidget):
 
         self.bar = QProgressBar()
         self.bar.setTextVisible(True)
+        self.bar.hide()
         layout.addWidget(self.bar)
 
         # Main image-first workspace.
@@ -710,6 +711,7 @@ class SubtitleTab(QWidget):
         self.scan.setEnabled(False)
         self.pick_input_btn.setEnabled(False)
         self.cancel_scan_btn.setEnabled(True);self.cancel_scan_btn.show()
+        self.bar.show()
         self.bar.setRange(0, 0)
         self.thread = QThread(self)
         self.worker = TextScan(
@@ -1202,6 +1204,7 @@ class SubtitleTab(QWidget):
         self.pick_input_btn.setEnabled(False)
         self.batch_btn.setEnabled(False)
         self.cancel_batch_btn.setEnabled(True);self.cancel_batch_btn.show()
+        self.bar.show()
         self.bar.setRange(0, len(self.records))
         self.bar.setValue(0)
         self.bar.setFormat(self._tr("批量处理准备中…"))
