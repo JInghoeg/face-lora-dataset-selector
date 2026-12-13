@@ -127,6 +127,10 @@ class TextCleanupPrototype(QWidget):
             value = CaptionLabel(path)
             value.setStyleSheet("color:#526575;")
             row.addWidget(value, 1)
+            if label == "输入":
+                rescan = PushButton("重新扫描文字")
+                rescan.setMinimumWidth(104)
+                row.addWidget(rescan)
             change = TransparentPushButton("更改")
             change.setFixedWidth(66)
             row.addWidget(change)
@@ -184,12 +188,16 @@ class TextCleanupPrototype(QWidget):
         self.manual = PushButton("手动补框")
         self.manual.setObjectName("ManualDrawButton")
         self.manual.setCheckable(True)
-        self.manual.toggled.connect(self.preview.set_draw_mode)
+        self.manual.toggled.connect(self._set_manual_draw)
         manual_actions.addWidget(self.manual, 1)
 
         delete = TransparentPushButton("删除当前框")
         manual_actions.addWidget(delete)
         tools.addLayout(manual_actions)
+        self.manual_state = CaptionLabel("")
+        self.manual_state.setStyleSheet("color:#18794e;font-weight:700;")
+        self.manual_state.hide()
+        tools.addWidget(self.manual_state)
 
         repair_card = SimpleCardWidget()
         repair = QVBoxLayout(repair_card)
@@ -268,6 +276,12 @@ class TextCleanupPrototype(QWidget):
         self.filmstrip = Filmstrip()
         queue.addWidget(self.filmstrip)
         root.addWidget(queue_card)
+
+    def _set_manual_draw(self, enabled):
+        self.preview.set_draw_mode(bool(enabled))
+        self.manual.setText("手动补框：开启" if enabled else "手动补框")
+        self.manual_state.setText("绘制模式已开启 · 在图片内拖拽新建修复区域")
+        self.manual_state.setVisible(bool(enabled))
 
     def _populate_regions(self):
         rows = [
