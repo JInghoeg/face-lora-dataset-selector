@@ -536,6 +536,7 @@ class SubtitleTab(QWidget):
             filter_controls_layout.addWidget(widget)
             widget.valueChanged.connect(self.filter_changed)
             widget.valueChanged.connect(self.update_filter_summary)
+        self._filter_controls_expanded = False
         self.filter_controls.hide()
         filter_layout.addWidget(self.filter_controls)
         tools.addWidget(self.filter_card)
@@ -642,13 +643,13 @@ class SubtitleTab(QWidget):
         )
 
     def toggle_filter_controls(self):
-        visible = not self.filter_controls.isVisible()
-        self.filter_controls.setVisible(visible)
+        self._filter_controls_expanded = not self._filter_controls_expanded
+        self.filter_controls.setVisible(self._filter_controls_expanded)
         self.update_filter_toggle_text()
 
     def update_filter_toggle_text(self):
         self.filter_toggle_btn.setText(
-            self._tr("收起筛选参数") if self.filter_controls.isVisible()
+            self._tr("收起筛选参数") if self._filter_controls_expanded
             else self._tr("调整筛选参数…")
         )
 
