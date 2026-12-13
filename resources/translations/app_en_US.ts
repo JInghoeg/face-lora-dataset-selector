@@ -577,6 +577,26 @@ Source images were not modified.</translation></message>
     <message><source>第 0/0 页 · 第 0–0 / 0 张</source><translation>Page 0/0 · Images 0–0 of 0</translation></message>
     <message><source>有效检测 {detected} · 已选 {selected}{manual}</source><translation>Eligible {detected} · Selected {selected}{manual}</translation></message>
     <message><source>有效检测：{detected} · 已选修复：{selected} · 人工修改：{manual}</source><translation>Eligible Detections: {detected} · Selected for Repair: {selected} · Manually Modified: {manual}</translation></message>
+    <message><source>文字清理</source><translation>Text Cleanup</translation></message>
+    <message><source>先复核图片与修复区域，再批量写入新目录；源图片保持不变。</source><translation>Review images and repair regions first, then batch-write to a new folder; source images stay unchanged.</translation></message>
+    <message><source>输入</source><translation>Input</translation></message>
+    <message><source>输出</source><translation>Output</translation></message>
+    <message><source>更改</source><translation>Change</translation></message>
+    <message><source>重新扫描文字</source><translation>Rescan Text</translation></message>
+    <message><source>当前图片</source><translation>Current Image</translation></message>
+    <message><source>修复预览</source><translation>Repair Preview</translation></message>
+    <message><source>检测筛选</source><translation>Detection Filters</translation></message>
+    <message><source>复核队列</source><translation>Review Queue</translation></message>
+    <message><source>删除当前框</source><translation>Delete Current Box</translation></message>
+    <message><source>预览当前修复</source><translation>Preview Current Repair</translation></message>
+    <message><source>本页全选建议</source><translation>Select Suggested on This Page</translation></message>
+    <message><source>清空本页</source><translation>Clear This Page</translation></message>
+    <message><source>调整筛选参数…</source><translation>Adjust Filter Parameters…</translation></message>
+    <message><source>收起筛选参数</source><translation>Collapse Filter Parameters</translation></message>
+    <message><source>绘制模式已开启 · 在图片内拖拽新建修复区域</source><translation>Draw mode is on · drag inside the image to create a repair region</translation></message>
+    <message><source>最小高 {height} · 最小面积 {area} · 最低置信度 {confidence:.2f}</source><translation>Min height {height} · Min area {area} · Min confidence {confidence:.2f}</translation></message>
+    <message><source>未选择图片</source><translation>No image selected</translation></message>
+    <message><source>{regions} 个区域 · 已选 {selected}</source><translation>{regions} regions · {selected} selected</translation></message>
 </context>
   <context>
     <name>ImagePreview</name>
