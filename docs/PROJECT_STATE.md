@@ -64,6 +64,8 @@ Historical repository note:
 - Composite Split production PR #93 is **merged and HUMAN PASS**; prototype #91 remains the accepted visual reference. Do not regress its reduced text-density / ROI interaction language.
 - Issue #112 records a current report of frequent unexpected exits in a deployed v0.4 QA Portable. Exact build/root cause is still unknown; if reproduced it is a release blocker.
 - Draft PR #113 is an **internal integration-development branch only** combining current Settings/Text Cleanup/Duplicate QA work. It is not a user QA handoff, release candidate, visual approval, or evidence that v0.4 is complete.
+- Visual-only PR #115 is the current Settings layout review candidate based on #110; no production `src/` changes and HUMAN UNVERIFIED.
+- Visual-only PR #116 is the current Text Cleanup layout review candidate based on #111; no production `src/` changes and HUMAN UNVERIFIED.
 - Composite Split production PR #93 received explicit HUMAN PASS and was merged to `main` at `472cbb1b81c549ac6fa04d987bd9a2d1f564b386`.
 - Incorrect Dataset Review v2 prototype PR #94 was closed unmerged and is non-canonical; production `src/` was not changed by it.
 - Duplicate Review production PR #90 remains Draft / HUMAN UNVERIFIED and intentionally unmerged until the user explicitly returns to that checkpoint.
@@ -88,17 +90,15 @@ Historical repository note:
 
 ## Current objective
 
-**2026-11-21 user-selected phase: resume the repository's real UI/UX process before any unified human QA. v0.4 is not complete.**
+**2026-12-13 active phase: visual review of real Qt small-module surfaces before any production rewrite or unified human QA. v0.4 is not complete.**
 
-1. Repair canonical project state first, because repository reality has moved beyond the old Luna Composite standalone-QA objective.
-2. Resume the accepted **small-module UI sequence** from #75. Do **not** restart the rejected broad Dataset Review shell redesign (#83/#84, reverted by #87).
-3. Use existing accepted real-Qt references rather than inventing a new visual system:
-   - Auto Crop Fluent/Filmstrip interaction and scoped theme;
-   - Duplicate Review prototype #88 as its accepted layout baseline;
-   - Composite Split prototype #91 / production #93 as HUMAN PASS reference, including reduced visible text density, clear action hierarchy, Filmstrip navigation and reused ROI interaction.
-4. First concrete visual checkpoint: regenerate and inspect the **real current production Duplicate Review dark render from PR #90**, including the later three-state large overlay/card selection and fixed group-advance behavior. This is a render/review task, not a request for the user to install a Portable.
-5. After Duplicate Review production visual review, prepare equivalent **real Qt renders** for Settings (#110) and Text Cleanup (#111) from their actual widgets before treating those UI-bearing slices as visually complete. Do not substitute AI-generated concept art.
-6. Only after the bounded UI surfaces are visually accepted should remaining v0.4 implementation, integration, #112 stability work and eventual coherent human QA proceed.
+1. Keep the accepted small-module UI sequence from #75. Do **not** restart the rejected broad Dataset Review shell redesign (#83/#84, reverted by #87).
+2. Existing accepted visual references remain Auto Crop Fluent/Filmstrip and Composite Split prototype #91 / production #93.
+3. Duplicate Review production #90 has a freshly regenerated real-Qt dark render from the unchanged current production widget. Its large three-state card status and group-advance behavior are visible; production remains HUMAN UNVERIFIED until explicit visual acceptance.
+4. Settings production #110 remains functionally implemented but visually unaccepted. Visual-only prototype PR #115 now provides a Fluent Settings candidate (General / Performance & Analysis / Software Updates) without changing production `src/`.
+5. Text Cleanup production #111 remains functionally implemented but visually unaccepted. Visual-only prototype PR #116 now provides an image-first candidate that reuses the production `ImagePreview`, moves queue navigation into a bottom Filmstrip, separates current-image tools from batch scope, and strengthens manual-draw discoverability. No OCR/model/repair behavior changed.
+6. The immediate checkpoint is **image-only visual review** of Duplicate #90 plus prototypes #115/#116. Do not hand the user a Portable merely to approve layout.
+7. After explicit visual acceptance/revision, apply only the accepted Settings/Text Cleanup presentation changes to their production feature branches, then refresh integration #113. Stability bug #112 remains a release blocker if reproducible.
 
 ## Accepted future directions
 
@@ -137,11 +137,11 @@ Execution ordering among these directions is intentionally **not inferred here**
 
 ## Next action
 
-1. Regenerate the latest **real production Duplicate Review** screenshot from PR #90's actual Qt widget/workflow, not a synthetic redesign. Preserve the accepted #88/#91 visual language and current branch behavior.
-2. Review that render against #75's hard UI rules: task hierarchy, image-first focus, one clear primary group action, secondary/weak action separation, group navigator state visibility, resize behavior and the three-state selection indicator. Record explicit visual acceptance/revision before merge.
-3. Add equivalent screenshot-render checkpoints for Settings #110 and Text Cleanup #111 using their real Qt implementations; no AI concept board and no broad main-shell redesign.
-4. Keep #113 as internal integration development only. Continue automated integration while UI renders are reviewed, but do not hand the user a unified Portable yet.
-5. Investigate #112 from existing G:-scoped QA logs/build identity before release; do not guess a crash root cause or trigger repeated model/full-Package downloads.
+1. Present the freshly regenerated real-Qt Duplicate Review production render and the visual-only Settings #115 / Text Cleanup #116 candidates for explicit visual review. No installation is required.
+2. If the user requests revisions, change prototype-only files first and regenerate screenshots; do not mutate production UI until the revised layout is explicitly accepted.
+3. Once accepted, port the approved presentation into #110/#111 while preserving `Qt UI -> SelectorApplication -> feature backends/infrastructure`, live i18n, source-data safety and the existing updater/repair semantics.
+4. Rebase/reconcile Duplicate Review #90 carefully because its old branch currently diverges from `main`; do not blindly merge the dirty PR.
+5. Refresh internal integration #113 only after the production feature branches carry accepted visuals. Then investigate #112 using existing G:-scoped QA logs/build identity before any release candidate or large user download.
 
 ## Do not repeat
 
