@@ -19,14 +19,17 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
     QFileDialog,
+    QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QListView,
     QListWidget,
     QListWidgetItem,
     QMessageBox,
     QPushButton,
     QProgressBar,
+    QSizePolicy,
     QSpinBox,
     QSplitter,
     QVBoxLayout,
@@ -52,6 +55,29 @@ def _set_combo_value(combo, value):
         index = combo.findText(value)
     if index >= 0:
         combo.setCurrentIndex(index)
+
+
+def _load_fluent():
+    """Load the same optional Fluent surface used by accepted v0.4 review UIs."""
+    try:
+        from qfluentwidgets import (
+            CaptionLabel,
+            PrimaryPushButton,
+            PushButton,
+            SimpleCardWidget,
+            StrongBodyLabel,
+            TransparentPushButton,
+        )
+    except ImportError:
+        return None
+    return {
+        "CaptionLabel": CaptionLabel,
+        "PrimaryPushButton": PrimaryPushButton,
+        "PushButton": PushButton,
+        "SimpleCardWidget": SimpleCardWidget,
+        "StrongBodyLabel": StrongBodyLabel,
+        "TransparentPushButton": TransparentPushButton,
+    }
 
 
 class TextScan(QObject):
@@ -163,6 +189,7 @@ class SubtitleTab(QWidget):
         self.thumb_threads = []
         self.thumb_token = 0
         self.item_by_record = {}
+        self._fluent = _load_fluent()
         self.save_timer = QTimer(self)
         self.save_timer.setSingleShot(True)
         self.save_timer.timeout.connect(self.save)
@@ -181,6 +208,41 @@ class SubtitleTab(QWidget):
             combo.addItem(self._tr(source), value)
         _set_combo_value(combo, current if current not in (None, "") else default_value)
         combo.blockSignals(False)
+
+    def _card(self, object_name):
+        if self._fluent:
+            card = self._fluent["SimpleCardWidget"]()
+        else:
+            card = QFrame()
+            card.setFrameShape(QFrame.StyledPanel)
+        card.setObjectName(object_name)
+        return card
+
+    def _strong_label(self, text=""):
+        if self._fluent:
+            return self._fluent["StrongBodyLabel"](text)
+        label = QLabel(text)
+        label.setStyleSheet("font-weight:600;")
+        return label
+
+    def _caption_label(self, text=""):
+        if self._fluent:
+            return self._fluent["CaptionLabel"](text)
+        return QLabel(text)
+
+    def _button(self, role="normal"):
+        if self._fluent:
+            key = {
+                "primary": "PrimaryPushButton",
+                "weak": "TransparentPushButton",
+            }.get(role, "PushButton")
+            return self._fluent[key]("")
+        button = QPushButton()
+        if role == "primary":
+            button.setProperty("primaryAction", True)
+        elif role == "weak":
+            button.setProperty("weakAction", True)
+        return button
 
     def retranslate(self):
         self.pick_input_btn.setText(self._tr("选择输入目录"))
@@ -261,76 +323,181 @@ class SubtitleTab(QWidget):
 
     def ui(self):
         layout = QVBoxLayout(self)
-        paths = QGridLayout()
-        self.input = QLabel()
-        self.output_label = QLabel()
-        self.pick_input_btn = QPushButton()
-        self.pick_output_btn = QPushButton()
+        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setSpacing(10)
+        self.setObjectName("TextCleanupTab")
+
+        # Header: status only. Dataset-scope actions stay with the review queue
+        # so Text Cleanup follows the accepted Auto Crop / Composite grammar.
+        header = QHBoxLayout()
+        title_box = QVBoxLayout()
+        title_box.setSpacing(1)
+        self.title_label = self._strong_label()
+        self.title_label.setStyleSheet("font-size:22px;font-weight:700;")
+        title_box.addWidget(self.title_label)
+        self.subtitle_label = self._caption_label()
+        self.subtitle_label.setStyleSheet("color:#697582;")
+        title_box.addWidget(self.subtitle_label)
+        header.addLayout(title_box)
+        header.addStretch(1)
+        self.summary = self._caption_label()
+        self.summary.setStyleSheet("color:#526575;")
+        header.addWidget(self.summary)
+        layout.addLayout(header)
+
+        # Input/output context: low-frequency path changes do not compete with
+        # the image review canvas. Rescan stays beside the source path.
+        self.context_card = self._card("TextCleanupContextCard")
+        paths = QGridLayout(self.context_card)
+        paths.setContentsMargins(14, 10, 14, 10)
+        paths.setHorizontalSpacing(10)
+        paths.setVerticalSpacing(7)
+        self.input_key = self._strong_label()
+        self.output_key = self._strong_label()
+        self.input_key.setFixedWidth(48)
+        self.output_key.setFixedWidth(48)
+        self.input = self._caption_label()
+        self.output_label = self._caption_label()
+        self.input.setStyleSheet("color:#526575;")
+        self.output_label.setStyleSheet("color:#526575;")
+        self.pick_input_btn = self._button("weak")
+        self.pick_output_btn = self._button("weak")
+        self.scan = self._button("normal")
+        self.cancel_scan_btn = self._button("weak")
         self.pick_input_btn.clicked.connect(self.pick_input)
         self.pick_output_btn.clicked.connect(self.pick_output)
-        paths.addWidget(self.pick_input_btn, 0, 0)
-        paths.addWidget(self.input, 0, 1)
-        paths.addWidget(self.pick_output_btn, 1, 0)
-        paths.addWidget(self.output_label, 1, 1)
-        layout.addLayout(paths)
-
-        controls = QHBoxLayout()
-        self.scan = QPushButton()
         self.scan.clicked.connect(self.start_scan)
-        self.cancel_scan_btn = QPushButton()
         self.cancel_scan_btn.clicked.connect(self.cancel_scan)
         self.cancel_scan_btn.hide()
-        self.add = QPushButton()
+        paths.addWidget(self.input_key, 0, 0)
+        paths.addWidget(self.input, 0, 1)
+        paths.addWidget(self.scan, 0, 2)
+        paths.addWidget(self.cancel_scan_btn, 0, 3)
+        paths.addWidget(self.pick_input_btn, 0, 4)
+        paths.addWidget(self.output_key, 1, 0)
+        paths.addWidget(self.output_label, 1, 1, 1, 3)
+        paths.addWidget(self.pick_output_btn, 1, 4)
+        layout.addWidget(self.context_card)
+
+        self.bar = QProgressBar()
+        self.bar.setTextVisible(True)
+        layout.addWidget(self.bar)
+
+        # Main image-first workspace.
+        self.work_splitter = QSplitter(Qt.Horizontal)
+        self.work_splitter.setObjectName("TextCleanupWork")
+        self.work_splitter.setChildrenCollapsible(False)
+        self.work_splitter.setHandleWidth(8)
+
+        self.preview_card = self._card("TextCleanupPreviewCard")
+        preview_layout = QVBoxLayout(self.preview_card)
+        preview_layout.setContentsMargins(10, 10, 10, 10)
+        preview_layout.setSpacing(7)
+
+        preview_head = QHBoxLayout()
+        self.current_name = self._strong_label()
+        preview_head.addWidget(self.current_name)
+        self.current_state = self._caption_label()
+        self.current_state.setStyleSheet("color:#526575;")
+        preview_head.addWidget(self.current_state)
+        preview_head.addStretch(1)
+        self.prev_image = self._button("weak")
+        self.prev_image.clicked.connect(lambda: self.move_image(-1))
+        self.next_image = self._button("weak")
+        self.next_image.clicked.connect(lambda: self.move_image(1))
+        preview_head.addWidget(self.prev_image)
+        preview_head.addWidget(self.next_image)
+        preview_layout.addLayout(preview_head)
+
+        self.preview = ImagePreview()
+        self.preview.setMinimumSize(620, 420)
+        self.preview.drawn.connect(self.new_box)
+        preview_layout.addWidget(self.preview, 1)
+        self.legend = self._caption_label()
+        self.legend.setStyleSheet("color:#697582;")
+        preview_layout.addWidget(self.legend)
+        self.work_splitter.addWidget(self.preview_card)
+
+        # Current-image inspector. Local edit/preview actions remain here.
+        self.inspector_card = self._card("TextCleanupInspectorCard")
+        self.inspector_card.setMinimumWidth(330)
+        self.inspector_card.setMaximumWidth(430)
+        tools = QVBoxLayout(self.inspector_card)
+        tools.setContentsMargins(14, 12, 14, 12)
+        tools.setSpacing(10)
+
+        self.current_image_label = self._strong_label()
+        tools.addWidget(self.current_image_label)
+
+        self.boxes = QListWidget()
+        self.boxes.setObjectName("TextCleanupRegions")
+        self.boxes.setMinimumHeight(126)
+        self.boxes.itemChanged.connect(self.checked)
+        tools.addWidget(self.boxes)
+
+        manual_actions = QHBoxLayout()
+        self.add = self._button("normal")
         self.add.setObjectName("TextCleanupManualDraw")
         self.add.setCheckable(True)
-        self.add.setStyleSheet(
-            "QPushButton#TextCleanupManualDraw:checked { "
-            "background:#245b40; color:#ffffff; border:2px solid #32b678; "
-            "padding:5px 10px; }"
-        )
         self.add.toggled.connect(self.change_manual_draw_mode)
-        self.delete_btn = QPushButton()
+        manual_actions.addWidget(self.add, 1)
+        self.delete_btn = self._button("weak")
         self.delete_btn.clicked.connect(self.delete)
+        manual_actions.addWidget(self.delete_btn)
+        tools.addLayout(manual_actions)
+        self.manual_state = self._caption_label()
+        self.manual_state.setStyleSheet("color:#18794e;font-weight:700;")
+        self.manual_state.hide()
+        tools.addWidget(self.manual_state)
+
+        self.repair_card = self._card("TextCleanupRepairCard")
+        repair = QVBoxLayout(self.repair_card)
+        repair.setContentsMargins(12, 10, 12, 10)
+        repair.setSpacing(7)
+        self.repair_title = self._strong_label()
+        repair.addWidget(self.repair_title)
+        method_row = QHBoxLayout()
+        self.method_label = self._caption_label()
+        method_row.addWidget(self.method_label)
         self.method = QComboBox()
+        method_row.addWidget(self.method, 1)
+        repair.addLayout(method_row)
+
+        params = QHBoxLayout()
         self.expand = QSpinBox()
         self.expand.setRange(0, 40)
         self.expand.setValue(5)
         self.radius = QSpinBox()
         self.radius.setRange(1, 30)
         self.radius.setValue(4)
-        self.preview_btn = QPushButton()
-        self.preview_btn.clicked.connect(self.preview_repair)
-        self.batch_btn = QPushButton()
-        self.batch_btn.clicked.connect(self.start_batch)
-        self.cancel_batch_btn = QPushButton()
-        self.cancel_batch_btn.clicked.connect(self.cancel_batch)
-        self.cancel_batch_btn.hide()
-        self.method_label = QLabel()
-        for widget in (
-            self.scan,
-            self.cancel_scan_btn,
-            self.add,
-            self.delete_btn,
-            self.method_label,
-            self.method,
-            self.expand,
-            self.radius,
-            self.preview_btn,
-            self.batch_btn,
-            self.cancel_batch_btn,
-        ):
-            controls.addWidget(widget)
-        layout.addLayout(controls)
+        params.addWidget(self.expand)
+        params.addWidget(self.radius)
+        repair.addLayout(params)
 
-        filters = QHBoxLayout()
-        self.view = QComboBox()
-        self.view.currentIndexChanged.connect(self.filter_changed)
-        self.sort = QComboBox()
-        self.sort.currentIndexChanged.connect(self.filter_changed)
-        self.select_suggested_btn = QPushButton()
-        self.select_suggested_btn.clicked.connect(self.select_suggested)
-        self.clear_page_btn = QPushButton()
-        self.clear_page_btn.clicked.connect(self.clear_page)
+        self.preview_btn = self._button("primary")
+        self.preview_btn.setMinimumHeight(40)
+        self.preview_btn.clicked.connect(self.preview_repair)
+        repair.addWidget(self.preview_btn)
+        tools.addWidget(self.repair_card)
+
+        self.filter_card = self._card("TextCleanupFilterCard")
+        filter_layout = QVBoxLayout(self.filter_card)
+        filter_layout.setContentsMargins(12, 10, 12, 10)
+        filter_layout.setSpacing(5)
+        self.filter_title = self._strong_label()
+        filter_layout.addWidget(self.filter_title)
+        self.filter_summary = self._caption_label()
+        self.filter_summary.setStyleSheet("color:#697582;")
+        self.filter_summary.setWordWrap(True)
+        filter_layout.addWidget(self.filter_summary)
+        self.filter_toggle_btn = self._button("weak")
+        self.filter_toggle_btn.clicked.connect(self.toggle_filter_controls)
+        filter_layout.addWidget(self.filter_toggle_btn, 0, Qt.AlignLeft)
+
+        self.filter_controls = QWidget()
+        filter_controls_layout = QVBoxLayout(self.filter_controls)
+        filter_controls_layout.setContentsMargins(0, 2, 0, 0)
+        filter_controls_layout.setSpacing(5)
         self.min_height = QSpinBox()
         self.min_height.setRange(2, 80)
         self.min_height.setValue(6)
@@ -341,74 +508,134 @@ class SubtitleTab(QWidget):
         self.min_conf.setRange(0, 0.99)
         self.min_conf.setSingleStep(0.05)
         self.min_conf.setValue(0.0)
-        self.view_label = QLabel()
-        self.sort_label = QLabel()
-        for widget in (
-            self.view_label,
-            self.view,
-            self.select_suggested_btn,
-            self.clear_page_btn,
-            self.min_height,
-            self.min_area,
-            self.min_conf,
-        ):
-            filters.addWidget(widget)
         for widget in (self.min_height, self.min_area, self.min_conf):
+            filter_controls_layout.addWidget(widget)
             widget.valueChanged.connect(self.filter_changed)
-        filters.addStretch(1)
-        self.summary = QLabel()
-        filters.addWidget(self.summary)
-        layout.addLayout(filters)
-        self.bar = QProgressBar()
-        layout.addWidget(self.bar)
+            widget.valueChanged.connect(self.update_filter_summary)
+        self.filter_controls.hide()
+        filter_layout.addWidget(self.filter_controls)
+        tools.addWidget(self.filter_card)
+        tools.addStretch(1)
+        self.work_splitter.addWidget(self.inspector_card)
+        self.work_splitter.setStretchFactor(0, 1)
+        self.work_splitter.setStretchFactor(1, 0)
+        self.work_splitter.setSizes([980, 390])
+        layout.addWidget(self.work_splitter, 1)
+
+        # Bottom review Filmstrip. It owns filters, sort/page state and all
+        # dataset/page-scope actions, matching accepted review-page structure.
+        self.queue_card = self._card("TextCleanupQueueCard")
+        queue = QVBoxLayout(self.queue_card)
+        queue.setContentsMargins(10, 8, 10, 8)
+        queue.setSpacing(5)
 
         review_nav = QHBoxLayout()
+        self.queue_title = self._strong_label()
+        review_nav.addWidget(self.queue_title)
+        self.view_label = self._caption_label()
+        review_nav.addWidget(self.view_label)
+        self.view = QComboBox()
+        self.view.currentIndexChanged.connect(self.filter_changed)
+        review_nav.addWidget(self.view)
+        self.sort_label = self._caption_label()
         review_nav.addWidget(self.sort_label)
+        self.sort = QComboBox()
+        self.sort.currentIndexChanged.connect(self.filter_changed)
         review_nav.addWidget(self.sort)
         review_nav.addStretch(1)
-        self.prev_page = QPushButton()
+        self.prev_page = self._button("weak")
         self.prev_page.clicked.connect(lambda: self.change_page(-1))
-        self.page_label = QLabel()
-        self.next_page = QPushButton()
+        self.page_label = self._caption_label()
+        self.next_page = self._button("weak")
         self.next_page.clicked.connect(lambda: self.change_page(1))
         review_nav.addWidget(self.prev_page)
         review_nav.addWidget(self.page_label)
         review_nav.addWidget(self.next_page)
-        layout.addLayout(review_nav)
+        queue.addLayout(review_nav)
 
-        splitter = QSplitter(Qt.Horizontal)
         self.list = QListWidget()
-        self.list.setViewMode(QListWidget.IconMode)
-        self.list.setResizeMode(QListWidget.Adjust)
-        self.list.setMovement(QListWidget.Static)
-        self.list.setIconSize(QSize(110, 110))
-        self.list.setGridSize(QSize(135, 150))
+        self.list.setObjectName("TextCleanupFilmstrip")
+        self.list.setViewMode(QListView.IconMode)
+        self.list.setFlow(QListView.LeftToRight)
+        self.list.setWrapping(False)
+        self.list.setMovement(QListView.Static)
+        self.list.setResizeMode(QListView.Adjust)
+        self.list.setSelectionMode(QListWidget.SingleSelection)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.list.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.list.setIconSize(QSize(112, 82))
+        self.list.setGridSize(QSize(150, 122))
+        self.list.setFixedHeight(130)
+        self.list.setSpacing(4)
         self.list.itemClicked.connect(self.show)
-        splitter.addWidget(self.list)
+        queue.addWidget(self.list)
 
-        right = QWidget()
-        right_layout = QVBoxLayout(right)
-        self.preview = ImagePreview()
-        self.preview.drawn.connect(self.new_box)
-        right_layout.addWidget(self.preview, 1)
-        self.legend = QLabel()
-        right_layout.addWidget(self.legend)
-        self.boxes = QListWidget()
-        self.boxes.itemChanged.connect(self.checked)
-        right_layout.addWidget(self.boxes)
-        image_nav = QHBoxLayout()
-        self.prev_image = QPushButton()
-        self.prev_image.clicked.connect(lambda: self.move_image(-1))
-        self.next_image = QPushButton()
-        self.next_image.clicked.connect(lambda: self.move_image(1))
-        image_nav.addWidget(self.prev_image)
-        image_nav.addWidget(self.next_image)
-        right_layout.addLayout(image_nav)
-        splitter.addWidget(right)
-        splitter.setSizes([500, 800])
-        layout.addWidget(splitter, 1)
+        actions = QHBoxLayout()
+        actions.setSpacing(8)
+        self.batch_btn = self._button("primary")
+        self.batch_btn.setMinimumHeight(42)
+        self.batch_btn.setMinimumWidth(180)
+        self.batch_btn.clicked.connect(self.start_batch)
+        actions.addWidget(self.batch_btn)
+        self.select_suggested_btn = self._button("normal")
+        self.select_suggested_btn.setMinimumHeight(40)
+        self.select_suggested_btn.clicked.connect(self.select_suggested)
+        actions.addWidget(self.select_suggested_btn)
+        self.clear_page_btn = self._button("weak")
+        self.clear_page_btn.setMinimumHeight(40)
+        self.clear_page_btn.clicked.connect(self.clear_page)
+        actions.addWidget(self.clear_page_btn)
+        actions.addStretch(1)
+        self.cancel_batch_btn = self._button("weak")
+        self.cancel_batch_btn.clicked.connect(self.cancel_batch)
+        self.cancel_batch_btn.hide()
+        actions.addWidget(self.cancel_batch_btn)
+        queue.addLayout(actions)
+        layout.addWidget(self.queue_card)
 
+        self.apply_visual_style()
         self.retranslate()
+
+    def apply_visual_style(self):
+        self.setStyleSheet(
+            "QWidget#TextCleanupTab { background:#f5f7fa; color:#1f2328; }"
+            "QSplitter#TextCleanupWork::handle { background:rgba(0,0,0,0.04); }"
+            "QListWidget#TextCleanupRegions { background:#ffffff; border:1px solid #dfe5eb;"
+            " border-radius:8px; padding:4px; outline:none; }"
+            "QListWidget#TextCleanupRegions::item { min-height:34px; padding:4px 6px;"
+            " border-radius:6px; }"
+            "QListWidget#TextCleanupRegions::item:selected { background:#e8f2fb; color:#0f6cbd; }"
+            "QListWidget#TextCleanupFilmstrip { background:transparent; border:none; outline:none; }"
+            "QListWidget#TextCleanupFilmstrip::item { border:1px solid #e0e5ea; border-radius:8px;"
+            " padding:5px; margin:2px; background:#ffffff; }"
+            "QListWidget#TextCleanupFilmstrip::item:hover { border:1px solid #9fc6e8; background:#fbfdff; }"
+            "QListWidget#TextCleanupFilmstrip::item:selected { border:2px solid #55a3dc;"
+            " background:#e8f2fb; color:#0f6cbd; font-weight:700; }"
+            "QPushButton#TextCleanupManualDraw:checked { background:#1f7a4e; color:white;"
+            " border:2px solid #38b877; font-weight:700; }"
+            "QPushButton[primaryAction='true'] { background:#0f6cbd; color:white; font-weight:600; }"
+            "QPushButton[weakAction='true'] { border:0; background:transparent; }"
+        )
+
+    def toggle_filter_controls(self):
+        visible = not self.filter_controls.isVisible()
+        self.filter_controls.setVisible(visible)
+        self.update_filter_toggle_text()
+
+    def update_filter_toggle_text(self):
+        self.filter_toggle_btn.setText(
+            self._tr("收起筛选参数") if self.filter_controls.isVisible()
+            else self._tr("调整筛选参数…")
+        )
+
+    def update_filter_summary(self, *_):
+        self.filter_summary.setText(
+            self._tr("最小高 {height} · 最小面积 {area} · 最低置信度 {confidence:.2f}").format(
+                height=self.min_height.value(),
+                area=self.min_area.value(),
+                confidence=self.min_conf.value(),
+            )
+        )
 
     def change_manual_draw_mode(self, enabled):
         self.preview.set_draw_mode(bool(enabled))
