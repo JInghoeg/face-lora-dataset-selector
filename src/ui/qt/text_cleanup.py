@@ -245,18 +245,30 @@ class SubtitleTab(QWidget):
         return button
 
     def retranslate(self):
-        self.pick_input_btn.setText(self._tr("选择输入目录"))
-        self.pick_output_btn.setText(self._tr("选择输出目录"))
+        self.title_label.setText(self._tr("文字清理"))
+        self.subtitle_label.setText(
+            self._tr("先复核图片与修复区域，再批量写入新目录；源图片保持不变。")
+        )
+        self.input_key.setText(self._tr("输入"))
+        self.output_key.setText(self._tr("输出"))
+        self.pick_input_btn.setText(self._tr("更改"))
+        self.pick_output_btn.setText(self._tr("更改"))
         if not self.folder:
             self.input.setText(self._tr("未选择输入目录"))
         if not self.output:
             self.output_label.setText(self._tr("未选择输出目录"))
-        self.scan.setText(self._tr("扫描文字"))
+        self.scan.setText(self._tr("重新扫描文字"))
         self.cancel_scan_btn.setText(self._tr("取消扫描"))
         self.cancel_batch_btn.setText(self._tr("取消批量处理"))
+        self.current_image_label.setText(self._tr("当前图片"))
+        self.repair_title.setText(self._tr("修复预览"))
+        self.filter_title.setText(self._tr("检测筛选"))
+        self.queue_title.setText(self._tr("复核队列"))
         self.update_add_button_text()
-        self.add.setToolTip(self._tr("开启后在右侧大图上拖动鼠标绘制修复框；再次点击退出绘制。"))
-        self.delete_btn.setText(self._tr("删除选中区域"))
+        self.add.setToolTip(
+            self._tr("开启后在右侧大图上拖动鼠标绘制修复框；再次点击退出绘制。")
+        )
+        self.delete_btn.setText(self._tr("删除当前框"))
         self.method_label.setText(self._tr("方式"))
         self._retranslate_combo(
             self.method,
@@ -269,7 +281,7 @@ class SubtitleTab(QWidget):
         )
         self.expand.setPrefix(self._tr("Mask 扩张 "))
         self.radius.setPrefix(self._tr("修复半径 "))
-        self.preview_btn.setText(self._tr("预览修复"))
+        self.preview_btn.setText(self._tr("预览当前修复"))
         self.batch_btn.setText(self._tr("批量处理到新目录"))
         self.view_label.setText(self._tr("查看"))
         self._retranslate_combo(
@@ -294,20 +306,26 @@ class SubtitleTab(QWidget):
             ],
             "优先待处理",
         )
-        self.select_suggested_btn.setText(self._tr("全选建议修复"))
-        self.clear_page_btn.setText(self._tr("取消当前页全部"))
+        self.select_suggested_btn.setText(self._tr("本页全选建议"))
+        self.clear_page_btn.setText(self._tr("清空本页"))
         self.min_height.setPrefix(self._tr("最小高 "))
         self.min_area.setPrefix(self._tr("最小面积 "))
         self.min_conf.setPrefix(self._tr("最低置信度 "))
-        self.legend.setText(self._tr("灰色＝有效检测；绿色＝已选修复；橙色＝人工修改。勾选仅控制修复。"))
+        self.legend.setText(
+            self._tr("灰色＝有效检测；绿色＝已选修复；橙色＝人工修改。勾选仅控制修复。")
+        )
         self.prev_image.setText(self._tr("上一张"))
         self.next_image.setText(self._tr("下一张"))
         self.prev_page.setText(self._tr("上一页"))
         self.next_page.setText(self._tr("下一页"))
+        self.update_filter_toggle_text()
+        self.update_filter_summary()
         if self.records:
             self.refresh(False)
         else:
             self.page_label.setText(self._tr("第 0/0 页 · 第 0–0 / 0 张"))
+            self.current_name.setText(self._tr("未选择图片"))
+            self.current_state.setText("")
             self.update_summary()
 
     def changeEvent(self, event):
@@ -316,10 +334,16 @@ class SubtitleTab(QWidget):
         super().changeEvent(event)
 
     def update_add_button_text(self):
+        enabled = self.add.isChecked()
         self.add.setText(
-            self._tr("手动补框：开启") if self.add.isChecked()
+            self._tr("手动补框：开启") if enabled
             else self._tr("手动补框")
         )
+        if hasattr(self, "manual_state"):
+            self.manual_state.setText(
+                self._tr("绘制模式已开启 · 在图片内拖拽新建修复区域")
+            )
+            self.manual_state.setVisible(enabled)
 
     def ui(self):
         layout = QVBoxLayout(self)
@@ -822,7 +846,7 @@ class SubtitleTab(QWidget):
 
     def refresh(self, preserve=True):
         old = self.current
-        scroll = self.list.verticalScrollBar().value()
+        scroll = self.list.horizontalScrollBar().value()
         self.visible = self.filtered()
         pages = max(1, math.ceil(len(self.visible) / self.PAGE_SIZE))
         self.page = min(self.page, pages - 1)
@@ -858,7 +882,7 @@ class SubtitleTab(QWidget):
             if preserve:
                 QTimer.singleShot(
                     0,
-                    lambda: self.list.verticalScrollBar().setValue(scroll),
+                    lambda: self.list.horizontalScrollBar().setValue(scroll),
                 )
         elif old >= 0:
             # The right preview must never keep editing a record that is no
@@ -866,6 +890,8 @@ class SubtitleTab(QWidget):
             # misleading and allowed selected-region actions on a hidden image.
             self.current = -1
             self.preview.set_data(None, [], [], [])
+            self.current_name.setText(self._tr("未选择图片"))
+            self.current_state.setText("")
             self.boxes.blockSignals(True)
             self.boxes.clear()
             self.boxes.blockSignals(False)
@@ -938,6 +964,7 @@ class SubtitleTab(QWidget):
             record.selected,
             record.manual,
         )
+        self.current_name.setText(record.path.name)
         self.refresh_boxes()
 
     def move_image(self, delta):
@@ -959,6 +986,18 @@ class SubtitleTab(QWidget):
         self.boxes.clear()
         if self.current >= 0:
             record = self.records[self.current]
+            eligible = self.eligible(record)
+            selected_count = sum(
+                bool(record.selected[index])
+                for index in eligible
+                if index < len(record.selected)
+            )
+            self.current_state.setText(
+                self._tr("{regions} 个区域 · 已选 {selected}").format(
+                    regions=len(record.boxes),
+                    selected=selected_count,
+                )
+            )
             for index, box in enumerate(record.boxes):
                 points = np.asarray(box)
                 state = (
