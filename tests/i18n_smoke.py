@@ -236,8 +236,11 @@ def main() -> int:
 
         text_tab = window.sub
         assert text_tab is not None
-        assert text_tab.pick_input_btn.text() == "Select Input Folder"
-        assert text_tab.scan.text() == "Scan Text"
+        assert text_tab.pick_input_btn.text() == "Change"
+        assert text_tab.scan.text() == "Rescan Text"
+        assert text_tab.title_label.text() == "Text Cleanup"
+        assert text_tab.preview_btn.text() == "Preview Current Repair"
+        assert text_tab.batch_btn.text() == "Batch Process to New Folder"
         assert text_tab.method.currentText() == "AI Repair (MI-GAN)"
         assert text_tab.method.currentData() == "AI 修复（MI-GAN）"
         assert text_tab.view.currentText() == "All Images"
