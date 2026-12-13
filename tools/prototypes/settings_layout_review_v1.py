@@ -12,7 +12,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QSize
 from PySide6.QtGui import QFont, QFontDatabase
 from PySide6.QtWidgets import (
     QApplication,
@@ -98,9 +98,7 @@ class SettingsPrototype(QWidget):
         self.nav.setSpacing(4)
         for text in ("常规", "性能与分析", "软件更新"):
             item = QListWidgetItem(text)
-            item.setSizeHint(item.sizeHint().expandedTo(
-                self.nav.sizeHintForColumn(0) and item.sizeHint()
-            ))
+            item.setSizeHint(QSize(180, 44))
             self.nav.addItem(item)
         self.nav.setCurrentRow(0)
         nav.addWidget(self.nav)
