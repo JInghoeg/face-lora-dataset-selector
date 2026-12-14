@@ -35,7 +35,6 @@ from qfluentwidgets import (
     StrongBodyLabel,
     SwitchButton,
     Theme,
-    TransparentPushButton,
     setTheme,
 )
 
@@ -88,7 +87,7 @@ class SettingsPrototype(QWidget):
         title.setStyleSheet("font-size:22px;font-weight:700;")
         nav.addWidget(title)
 
-        version = CaptionLabel("Face LoRA Dataset Selector · v0.4.0-dev")
+        version = CaptionLabel("Face LoRA Dataset Selector · v0.4.0")
         version.setWordWrap(True)
         version.setStyleSheet("color:#7b8490;")
         nav.addWidget(version)
@@ -182,6 +181,8 @@ class SettingsPrototype(QWidget):
         )
 
         scan = SwitchButton()
+        scan.setOffText("关闭")
+        scan.setOnText("开启")
         scan.setChecked(True)
         layout.addWidget(
             SettingRow(
@@ -241,6 +242,8 @@ class SettingsPrototype(QWidget):
         layout.addWidget(status)
 
         auto = SwitchButton()
+        auto.setOffText("关闭")
+        auto.setOnText("开启")
         auto.setChecked(True)
         layout.addWidget(
             SettingRow(
@@ -256,11 +259,9 @@ class SettingsPrototype(QWidget):
         row.setSpacing(10)
 
         check = PushButton("检查更新")
+        check.setMinimumHeight(40)
         row.addWidget(check)
         row.addStretch(1)
-
-        later = TransparentPushButton("稍后")
-        row.addWidget(later)
 
         install = PrimaryPushButton("一键增量更新并重启")
         install.setMinimumWidth(210)
