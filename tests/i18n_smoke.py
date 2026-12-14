@@ -331,7 +331,10 @@ def main() -> int:
         assert window.filter_box.title() == '1. 筛选：只决定“显示哪些图片”'
         assert window.view_combo.currentText() == "全部"
         assert app.combo_value(window.view_combo) == "全部"
-        assert window.sub.pick_input_btn.text() == "选择输入目录"
+        assert window.sub.pick_input_btn.text() == "更改"
+        assert window.sub.scan.text() == "重新扫描文字"
+        assert window.sub.title_label.text() == "文字清理"
+        assert window.sub.preview_btn.text() == "预览当前修复"
         assert window.sub.method.currentText() == "AI 修复（MI-GAN）"
         assert window.sub.method.currentData() == "AI 修复（MI-GAN）"
         assert duplicate_dialog.windowTitle() == "重复组人工复核"
