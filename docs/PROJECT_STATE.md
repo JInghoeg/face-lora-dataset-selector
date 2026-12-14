@@ -90,15 +90,15 @@ Historical repository note:
 
 ## Current objective
 
-**2026-12-13 active phase: visual review of real Qt small-module surfaces before any production rewrite or unified human QA. v0.4 is not complete.**
+**2026-12-14 active phase: carry visually accepted small-module surfaces into production, then refresh the internal v0.4 integration branch. v0.4 is not complete and no user Portable QA is requested yet.**
 
 1. Keep the accepted small-module UI sequence from #75. Do **not** restart the rejected broad Dataset Review shell redesign (#83/#84, reverted by #87).
 2. Existing accepted visual references remain Auto Crop Fluent/Filmstrip and Composite Split prototype #91 / production #93.
-3. Duplicate Review production #90 has a freshly regenerated real-Qt dark render from the unchanged current production widget. Its large three-state card status and group-advance behavior are visible; production remains HUMAN UNVERIFIED until explicit visual acceptance.
-4. Settings production #110 remains functionally implemented but visually unaccepted. Visual-only prototype PR #115 now provides a Fluent Settings candidate (General / Performance & Analysis / Software Updates) without changing production `src/`.
-5. Text Cleanup production #111 remains functionally implemented but visually unaccepted. Visual-only prototype PR #116 now provides an image-first candidate that reuses the production `ImagePreview`, moves queue navigation into a bottom Filmstrip, separates current-image tools from batch scope, and strengthens manual-draw discoverability. No OCR/model/repair behavior changed.
-6. The immediate checkpoint is **image-only visual review** of Duplicate #90 plus prototypes #115/#116. Do not hand the user a Portable merely to approve layout.
-7. After explicit visual acceptance/revision, apply only the accepted Settings/Text Cleanup presentation changes to their production feature branches, then refresh integration #113. Stability bug #112 remains a release blocker if reproducible.
+3. Duplicate Review production #90 has a freshly regenerated real-Qt dark render with its large three-state card status and group-advance behavior; keep its production work isolated until the remaining branch divergence is reconciled deliberately.
+4. Settings #110 remains functionally implemented; visual-only candidate #115 is the current review reference. Do not redesign update semantics or move Software Updates out of Settings.
+5. **Text Cleanup visual prototype #116 received explicit user visual acceptance on 2026-12-14.** Production #111 now carries that accepted image-first layout at head `483064ad`: current-image workspace + inspector, bottom Filmstrip queue, shared Auto Crop / Composite action hierarchy, strong manual-draw state, progressive filter disclosure and hidden idle progress strip. No OCR/model/repair/source-data semantics changed.
+6. Exact-head #111 validation is green across Text Cleanup Py3.9/3.12 + Portable smoke, i18n live switching + packaged catalog, Architecture, Composite regression, Windows Portable and real production Qt renders. Production #111 remains HUMAN UNVERIFIED for later integrated/runtime acceptance; the visual design itself is already accepted.
+7. Refresh internal integration #113 with the current #111 production files/tests/translations, preserving #110 Settings and Duplicate resources rather than overwriting shared catalogs. Stability bug #112 remains a release blocker if reproducible.
 
 ## Accepted future directions
 
@@ -137,11 +137,10 @@ Execution ordering among these directions is intentionally **not inferred here**
 
 ## Next action
 
-1. Present the freshly regenerated real-Qt Duplicate Review production render and the visual-only Settings #115 / Text Cleanup #116 candidates for explicit visual review. No installation is required.
-2. If the user requests revisions, change prototype-only files first and regenerate screenshots; do not mutate production UI until the revised layout is explicitly accepted.
-3. Once accepted, port the approved presentation into #110/#111 while preserving `Qt UI -> SelectorApplication -> feature backends/infrastructure`, live i18n, source-data safety and the existing updater/repair semantics.
-4. Rebase/reconcile Duplicate Review #90 carefully because its old branch currently diverges from `main`; do not blindly merge the dirty PR.
-5. Refresh internal integration #113 only after the production feature branches carry accepted visuals. Then investigate #112 using existing G:-scoped QA logs/build identity before any release candidate or large user download.
+1. Sync the verified Text Cleanup production head from #111 into internal integration #113 with a manual shared-i18n merge; run the combined Windows checks. Do not turn #113 into a user QA handoff.
+2. Keep Settings #110/#115 as the next bounded visual-to-production slice unless the user changes direction. Reuse the same accepted action hierarchy and do not alter stable-update semantics.
+3. Reconcile Duplicate Review #90 against current `main` deliberately because its old branch diverges; do not blindly merge the dirty PR.
+4. Only after the bounded production surfaces are integrated should #112 stability evidence and a coherent real Windows human QA candidate be prepared. Reuse existing G:-scoped assets and avoid repeated full Portable/model downloads.
 
 ## Do not repeat
 
