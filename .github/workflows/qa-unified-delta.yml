@@ -1,8 +1,7 @@
 name: v0.4 Unified QA Incremental DirectML Delta
 
-# Delta archives must target the CURRENT approved QA run, not a historical
-# pinned DirectML ZIP. This separate manual step only runs after that build
-# has produced a SHA-verified artifact; the full Portable stays on CI runners.
+# Build deltas only from an explicitly selected successful CURRENT
+# integrated QA run. Do not silently reuse the old pinned DirectML target.
 on:
   workflow_dispatch:
     inputs:
@@ -11,7 +10,7 @@ on:
         required: true
         type: string
       target_commit:
-        description: "Exact target source commit SHA"
+        description: "Exact 40-character source commit SHA for that run"
         required: true
         type: string
 
@@ -36,7 +35,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Pinned CPU artifact download failed." }
           $run = "${{ inputs.target_run_id }}"
           $expectedCommit = "${{ inputs.target_commit }}"
-          if ($run -notmatch '^\\d+          $base="base-artifact\Face-LoRA-Dataset-Selector-Windows-x64-Portable.zip"
+          if ($run -notmatch '^\d+          $base="base-artifact\Face-LoRA-Dataset-Selector-Windows-x64-Portable.zip"
           $target="target-artifact\Face-LoRA-v04-Unified-DirectML-Portable.zip"
           foreach ($zip in @($base,$target)) {
             if (-not (Test-Path -LiteralPath $zip)) { throw "Pinned ZIP absent: $zip" }
@@ -156,8 +155,8 @@ jobs:
             OldRoot = $old
             BaseAppRoot = $base
             LocalDeltaZip = 'v04-unified-directml-from-cpu.zip'
-            ArtifactId = '13582688113'
-            ArtifactCommit = 'ecca7d52f4ff1bb02b61aeee6f999d2893dce72e'
+            ArtifactId = "${{ inputs.target_run_id }}"
+            ArtifactCommit = "${{ inputs.target_commit }}"
             PrepareOnly = $true
             CiFixture = $true
           }
@@ -190,7 +189,9 @@ jobs:
             v04-unified-directml-from-cpu.zip
             v04-unified-directml-from-cpu.zip.sha256
           if-no-files-found: error
-) { throw "Exact run ID and commit are required." }
+) {
+            throw "Exact run ID and 40-character commit SHA are required."
+          }
           $details = gh api "repos/JInghoeg/face-lora-dataset-selector/actions/runs/$run" | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $details.conclusion -ne "success" -or $details.head_sha -ne $expectedCommit) {
             throw "Target run must be successful and match its exact source commit."
@@ -240,8 +241,8 @@ jobs:
             OldRoot = $old
             BaseAppRoot = $base
             LocalDeltaZip = 'v04-unified-directml-from-cpu.zip'
-            ArtifactId = '13582688113'
-            ArtifactCommit = 'ecca7d52f4ff1bb02b61aeee6f999d2893dce72e'
+            ArtifactId = "${{ inputs.target_run_id }}"
+            ArtifactCommit = "${{ inputs.target_commit }}"
             PrepareOnly = $true
             CiFixture = $true
           }
