@@ -19,14 +19,17 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
     QFileDialog,
+    QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QListView,
     QListWidget,
     QListWidgetItem,
     QMessageBox,
     QPushButton,
     QProgressBar,
+    QSizePolicy,
     QSpinBox,
     QSplitter,
     QVBoxLayout,
@@ -52,6 +55,29 @@ def _set_combo_value(combo, value):
         index = combo.findText(value)
     if index >= 0:
         combo.setCurrentIndex(index)
+
+
+def _load_fluent():
+    """Load the same optional Fluent surface used by accepted v0.4 review UIs."""
+    try:
+        from qfluentwidgets import (
+            CaptionLabel,
+            PrimaryPushButton,
+            PushButton,
+            SimpleCardWidget,
+            StrongBodyLabel,
+            TransparentPushButton,
+        )
+    except ImportError:
+        return None
+    return {
+        "CaptionLabel": CaptionLabel,
+        "PrimaryPushButton": PrimaryPushButton,
+        "PushButton": PushButton,
+        "SimpleCardWidget": SimpleCardWidget,
+        "StrongBodyLabel": StrongBodyLabel,
+        "TransparentPushButton": TransparentPushButton,
+    }
 
 
 class TextScan(QObject):
@@ -163,6 +189,7 @@ class SubtitleTab(QWidget):
         self.thumb_threads = []
         self.thumb_token = 0
         self.item_by_record = {}
+        self._fluent = _load_fluent()
         self.save_timer = QTimer(self)
         self.save_timer.setSingleShot(True)
         self.save_timer.timeout.connect(self.save)
@@ -182,18 +209,66 @@ class SubtitleTab(QWidget):
         _set_combo_value(combo, current if current not in (None, "") else default_value)
         combo.blockSignals(False)
 
+    def _card(self, object_name):
+        if self._fluent:
+            card = self._fluent["SimpleCardWidget"]()
+        else:
+            card = QFrame()
+            card.setFrameShape(QFrame.StyledPanel)
+        card.setObjectName(object_name)
+        return card
+
+    def _strong_label(self, text=""):
+        if self._fluent:
+            return self._fluent["StrongBodyLabel"](text)
+        label = QLabel(text)
+        label.setStyleSheet("font-weight:600;")
+        return label
+
+    def _caption_label(self, text=""):
+        if self._fluent:
+            return self._fluent["CaptionLabel"](text)
+        return QLabel(text)
+
+    def _button(self, role="normal"):
+        if self._fluent:
+            key = {
+                "primary": "PrimaryPushButton",
+                "weak": "TransparentPushButton",
+            }.get(role, "PushButton")
+            return self._fluent[key]("")
+        button = QPushButton()
+        if role == "primary":
+            button.setProperty("primaryAction", True)
+        elif role == "weak":
+            button.setProperty("weakAction", True)
+        return button
+
     def retranslate(self):
-        self.pick_input_btn.setText(self._tr("选择输入目录"))
-        self.pick_output_btn.setText(self._tr("选择输出目录"))
+        self.title_label.setText(self._tr("文字清理"))
+        self.subtitle_label.setText(
+            self._tr("先复核图片与修复区域，再批量写入新目录；源图片保持不变。")
+        )
+        self.input_key.setText(self._tr("输入"))
+        self.output_key.setText(self._tr("输出"))
+        self.pick_input_btn.setText(self._tr("更改"))
+        self.pick_output_btn.setText(self._tr("更改"))
         if not self.folder:
             self.input.setText(self._tr("未选择输入目录"))
         if not self.output:
             self.output_label.setText(self._tr("未选择输出目录"))
-        self.scan.setText(self._tr("扫描文字"))
+        self.scan.setText(self._tr("重新扫描文字"))
         self.cancel_scan_btn.setText(self._tr("取消扫描"))
         self.cancel_batch_btn.setText(self._tr("取消批量处理"))
+        self.current_image_label.setText(self._tr("当前图片"))
+        self.repair_title.setText(self._tr("修复预览"))
+        self.filter_title.setText(self._tr("检测筛选"))
+        self.queue_title.setText(self._tr("复核队列"))
         self.update_add_button_text()
-        self.delete_btn.setText(self._tr("删除选中区域"))
+        self.add.setToolTip(
+            self._tr("开启后在右侧大图上拖动鼠标绘制修复框；再次点击退出绘制。")
+        )
+        self.delete_btn.setText(self._tr("删除当前框"))
         self.method_label.setText(self._tr("方式"))
         self._retranslate_combo(
             self.method,
@@ -206,7 +281,7 @@ class SubtitleTab(QWidget):
         )
         self.expand.setPrefix(self._tr("Mask 扩张 "))
         self.radius.setPrefix(self._tr("修复半径 "))
-        self.preview_btn.setText(self._tr("预览修复"))
+        self.preview_btn.setText(self._tr("预览当前修复"))
         self.batch_btn.setText(self._tr("批量处理到新目录"))
         self.view_label.setText(self._tr("查看"))
         self._retranslate_combo(
@@ -219,20 +294,38 @@ class SubtitleTab(QWidget):
             ],
             "全部图片",
         )
-        self.select_suggested_btn.setText(self._tr("全选建议修复"))
-        self.clear_page_btn.setText(self._tr("取消当前页全部"))
+        self.sort_label.setText(self._tr("排序"))
+        self._retranslate_combo(
+            self.sort,
+            [
+                ("优先待处理", "优先待处理"),
+                ("原始顺序", "原始顺序"),
+                ("有效检测数量：多→少", "有效检测数量：多→少"),
+                ("最高置信度：高→低", "最高置信度：高→低"),
+                ("文件名：A→Z", "文件名：A→Z"),
+            ],
+            "优先待处理",
+        )
+        self.select_suggested_btn.setText(self._tr("本页全选建议"))
+        self.clear_page_btn.setText(self._tr("清空本页"))
         self.min_height.setPrefix(self._tr("最小高 "))
         self.min_area.setPrefix(self._tr("最小面积 "))
         self.min_conf.setPrefix(self._tr("最低置信度 "))
-        self.legend.setText(self._tr("灰色＝检测到文字；绿色＝建议/已选修复；橙色＝人工修改。勾选仅控制修复。"))
+        self.legend.setText(
+            self._tr("灰色＝有效检测；绿色＝已选修复；橙色＝人工修改。勾选仅控制修复。")
+        )
         self.prev_image.setText(self._tr("上一张"))
         self.next_image.setText(self._tr("下一张"))
         self.prev_page.setText(self._tr("上一页"))
         self.next_page.setText(self._tr("下一页"))
+        self.update_filter_toggle_text()
+        self.update_filter_summary()
         if self.records:
             self.refresh(False)
         else:
-            self.page_label.setText(self._tr("第 0/0 页"))
+            self.page_label.setText(self._tr("第 0/0 页 · 第 0–0 / 0 张"))
+            self.current_name.setText(self._tr("未选择图片"))
+            self.current_state.setText("")
             self.update_summary()
 
     def changeEvent(self, event):
@@ -241,77 +334,195 @@ class SubtitleTab(QWidget):
         super().changeEvent(event)
 
     def update_add_button_text(self):
-        self.add.setText(self._tr("添加区域：开") if self.add.isChecked() else self._tr("添加区域：关"))
+        enabled = self.add.isChecked()
+        self.add.setText(
+            self._tr("手动补框：开启") if enabled
+            else self._tr("手动补框")
+        )
+        if hasattr(self, "manual_state"):
+            self.manual_state.setText(
+                self._tr("绘制模式已开启 · 在图片内拖拽新建修复区域")
+            )
+            self.manual_state.setVisible(enabled)
 
     def ui(self):
         layout = QVBoxLayout(self)
-        paths = QGridLayout()
-        self.input = QLabel()
-        self.output_label = QLabel()
-        self.pick_input_btn = QPushButton()
-        self.pick_output_btn = QPushButton()
+        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setSpacing(10)
+        self.setObjectName("TextCleanupTab")
+
+        # Header: status only. Dataset-scope actions stay with the review queue
+        # so Text Cleanup follows the accepted Auto Crop / Composite grammar.
+        header = QHBoxLayout()
+        title_box = QVBoxLayout()
+        title_box.setSpacing(1)
+        self.title_label = self._strong_label()
+        self.title_label.setStyleSheet("font-size:22px;font-weight:700;")
+        title_box.addWidget(self.title_label)
+        self.subtitle_label = self._caption_label()
+        self.subtitle_label.setStyleSheet("color:#697582;")
+        title_box.addWidget(self.subtitle_label)
+        header.addLayout(title_box)
+        header.addStretch(1)
+        self.summary = self._caption_label()
+        self.summary.setStyleSheet("color:#526575;")
+        header.addWidget(self.summary)
+        layout.addLayout(header)
+
+        # Input/output context: low-frequency path changes do not compete with
+        # the image review canvas. Rescan stays beside the source path.
+        self.context_card = self._card("TextCleanupContextCard")
+        paths = QGridLayout(self.context_card)
+        paths.setContentsMargins(14, 10, 14, 10)
+        paths.setHorizontalSpacing(10)
+        paths.setVerticalSpacing(7)
+        self.input_key = self._strong_label()
+        self.output_key = self._strong_label()
+        self.input_key.setFixedWidth(48)
+        self.output_key.setFixedWidth(48)
+        self.input = self._caption_label()
+        self.output_label = self._caption_label()
+        self.input.setStyleSheet("color:#526575;")
+        self.output_label.setStyleSheet("color:#526575;")
+        self.pick_input_btn = self._button("weak")
+        self.pick_output_btn = self._button("weak")
+        self.scan = self._button("normal")
+        self.cancel_scan_btn = self._button("weak")
         self.pick_input_btn.clicked.connect(self.pick_input)
         self.pick_output_btn.clicked.connect(self.pick_output)
-        paths.addWidget(self.pick_input_btn, 0, 0)
-        paths.addWidget(self.input, 0, 1)
-        paths.addWidget(self.pick_output_btn, 1, 0)
-        paths.addWidget(self.output_label, 1, 1)
-        layout.addLayout(paths)
-
-        controls = QHBoxLayout()
-        self.scan = QPushButton()
         self.scan.clicked.connect(self.start_scan)
-        self.cancel_scan_btn = QPushButton()
         self.cancel_scan_btn.clicked.connect(self.cancel_scan)
         self.cancel_scan_btn.hide()
-        self.add = QPushButton()
+        paths.addWidget(self.input_key, 0, 0)
+        paths.addWidget(self.input, 0, 1)
+        paths.addWidget(self.scan, 0, 2)
+        paths.addWidget(self.cancel_scan_btn, 0, 3)
+        paths.addWidget(self.pick_input_btn, 0, 4)
+        paths.addWidget(self.output_key, 1, 0)
+        paths.addWidget(self.output_label, 1, 1, 1, 3)
+        paths.addWidget(self.pick_output_btn, 1, 4)
+        layout.addWidget(self.context_card)
+
+        self.bar = QProgressBar()
+        self.bar.setTextVisible(True)
+        self.bar.hide()
+        layout.addWidget(self.bar)
+
+        # Main image-first workspace.
+        self.work_splitter = QSplitter(Qt.Horizontal)
+        self.work_splitter.setObjectName("TextCleanupWork")
+        self.work_splitter.setChildrenCollapsible(False)
+        self.work_splitter.setHandleWidth(8)
+
+        self.preview_card = self._card("TextCleanupPreviewCard")
+        preview_layout = QVBoxLayout(self.preview_card)
+        preview_layout.setContentsMargins(10, 10, 10, 10)
+        preview_layout.setSpacing(7)
+
+        preview_head = QHBoxLayout()
+        self.current_name = self._strong_label()
+        preview_head.addWidget(self.current_name)
+        self.current_state = self._caption_label()
+        self.current_state.setStyleSheet("color:#526575;")
+        preview_head.addWidget(self.current_state)
+        preview_head.addStretch(1)
+        self.prev_image = self._button("weak")
+        self.prev_image.clicked.connect(lambda: self.move_image(-1))
+        self.next_image = self._button("weak")
+        self.next_image.clicked.connect(lambda: self.move_image(1))
+        preview_head.addWidget(self.prev_image)
+        preview_head.addWidget(self.next_image)
+        preview_layout.addLayout(preview_head)
+
+        self.preview = ImagePreview()
+        self.preview.setMinimumSize(620, 420)
+        self.preview.drawn.connect(self.new_box)
+        preview_layout.addWidget(self.preview, 1)
+        self.legend = self._caption_label()
+        self.legend.setStyleSheet("color:#697582;")
+        preview_layout.addWidget(self.legend)
+        self.work_splitter.addWidget(self.preview_card)
+
+        # Current-image inspector. Local edit/preview actions remain here.
+        self.inspector_card = self._card("TextCleanupInspectorCard")
+        self.inspector_card.setMinimumWidth(330)
+        self.inspector_card.setMaximumWidth(430)
+        tools = QVBoxLayout(self.inspector_card)
+        tools.setContentsMargins(14, 12, 14, 12)
+        tools.setSpacing(10)
+
+        self.current_image_label = self._strong_label()
+        tools.addWidget(self.current_image_label)
+
+        self.boxes = QListWidget()
+        self.boxes.setObjectName("TextCleanupRegions")
+        self.boxes.setMinimumHeight(126)
+        self.boxes.itemChanged.connect(self.checked)
+        tools.addWidget(self.boxes)
+
+        manual_actions = QHBoxLayout()
+        self.add = self._button("normal")
+        self.add.setObjectName("TextCleanupManualDraw")
         self.add.setCheckable(True)
-        self.add.toggled.connect(
-            lambda enabled: (
-                self.preview.__setattr__("add", enabled),
-                self.update_add_button_text(),
-            )
-        )
-        self.delete_btn = QPushButton()
+        self.add.toggled.connect(self.change_manual_draw_mode)
+        manual_actions.addWidget(self.add, 1)
+        self.delete_btn = self._button("weak")
         self.delete_btn.clicked.connect(self.delete)
+        manual_actions.addWidget(self.delete_btn)
+        tools.addLayout(manual_actions)
+        self.manual_state = self._caption_label()
+        self.manual_state.setStyleSheet("color:#18794e;font-weight:700;")
+        self.manual_state.hide()
+        tools.addWidget(self.manual_state)
+
+        self.repair_card = self._card("TextCleanupRepairCard")
+        repair = QVBoxLayout(self.repair_card)
+        repair.setContentsMargins(12, 10, 12, 10)
+        repair.setSpacing(7)
+        self.repair_title = self._strong_label()
+        repair.addWidget(self.repair_title)
+        method_row = QHBoxLayout()
+        self.method_label = self._caption_label()
+        method_row.addWidget(self.method_label)
         self.method = QComboBox()
+        method_row.addWidget(self.method, 1)
+        repair.addLayout(method_row)
+
+        params = QHBoxLayout()
         self.expand = QSpinBox()
         self.expand.setRange(0, 40)
         self.expand.setValue(5)
         self.radius = QSpinBox()
         self.radius.setRange(1, 30)
         self.radius.setValue(4)
-        self.preview_btn = QPushButton()
-        self.preview_btn.clicked.connect(self.preview_repair)
-        self.batch_btn = QPushButton()
-        self.batch_btn.clicked.connect(self.start_batch)
-        self.cancel_batch_btn = QPushButton()
-        self.cancel_batch_btn.clicked.connect(self.cancel_batch)
-        self.cancel_batch_btn.hide()
-        self.method_label = QLabel()
-        for widget in (
-            self.scan,
-            self.cancel_scan_btn,
-            self.add,
-            self.delete_btn,
-            self.method_label,
-            self.method,
-            self.expand,
-            self.radius,
-            self.preview_btn,
-            self.batch_btn,
-            self.cancel_batch_btn,
-        ):
-            controls.addWidget(widget)
-        layout.addLayout(controls)
+        params.addWidget(self.expand)
+        params.addWidget(self.radius)
+        repair.addLayout(params)
 
-        filters = QHBoxLayout()
-        self.view = QComboBox()
-        self.view.currentIndexChanged.connect(self.filter_changed)
-        self.select_suggested_btn = QPushButton()
-        self.select_suggested_btn.clicked.connect(self.select_suggested)
-        self.clear_page_btn = QPushButton()
-        self.clear_page_btn.clicked.connect(self.clear_page)
+        self.preview_btn = self._button("primary")
+        self.preview_btn.setMinimumHeight(40)
+        self.preview_btn.clicked.connect(self.preview_repair)
+        repair.addWidget(self.preview_btn)
+        tools.addWidget(self.repair_card)
+
+        self.filter_card = self._card("TextCleanupFilterCard")
+        filter_layout = QVBoxLayout(self.filter_card)
+        filter_layout.setContentsMargins(12, 10, 12, 10)
+        filter_layout.setSpacing(5)
+        self.filter_title = self._strong_label()
+        filter_layout.addWidget(self.filter_title)
+        self.filter_summary = self._caption_label()
+        self.filter_summary.setStyleSheet("color:#697582;")
+        self.filter_summary.setWordWrap(True)
+        filter_layout.addWidget(self.filter_summary)
+        self.filter_toggle_btn = self._button("weak")
+        self.filter_toggle_btn.clicked.connect(self.toggle_filter_controls)
+        filter_layout.addWidget(self.filter_toggle_btn, 0, Qt.AlignLeft)
+
+        self.filter_controls = QWidget()
+        filter_controls_layout = QVBoxLayout(self.filter_controls)
+        filter_controls_layout.setContentsMargins(0, 2, 0, 0)
+        filter_controls_layout.setSpacing(5)
         self.min_height = QSpinBox()
         self.min_height.setRange(2, 80)
         self.min_height.setValue(6)
@@ -322,71 +533,139 @@ class SubtitleTab(QWidget):
         self.min_conf.setRange(0, 0.99)
         self.min_conf.setSingleStep(0.05)
         self.min_conf.setValue(0.0)
-        self.view_label = QLabel()
-        for widget in (
-            self.view_label,
-            self.view,
-            self.select_suggested_btn,
-            self.clear_page_btn,
-            self.min_height,
-            self.min_area,
-            self.min_conf,
-        ):
-            filters.addWidget(widget)
         for widget in (self.min_height, self.min_area, self.min_conf):
+            filter_controls_layout.addWidget(widget)
             widget.valueChanged.connect(self.filter_changed)
-        filters.addStretch(1)
-        self.summary = QLabel()
-        filters.addWidget(self.summary)
-        layout.addLayout(filters)
-        self.bar = QProgressBar()
-        layout.addWidget(self.bar)
+            widget.valueChanged.connect(self.update_filter_summary)
+        self._filter_controls_expanded = False
+        self.filter_controls.hide()
+        filter_layout.addWidget(self.filter_controls)
+        tools.addWidget(self.filter_card)
+        tools.addStretch(1)
+        self.work_splitter.addWidget(self.inspector_card)
+        self.work_splitter.setStretchFactor(0, 1)
+        self.work_splitter.setStretchFactor(1, 0)
+        self.work_splitter.setSizes([980, 390])
+        layout.addWidget(self.work_splitter, 1)
 
-        splitter = QSplitter(Qt.Horizontal)
-        self.list = QListWidget()
-        self.list.setViewMode(QListWidget.IconMode)
-        self.list.setResizeMode(QListWidget.Adjust)
-        self.list.setMovement(QListWidget.Static)
-        self.list.setIconSize(QSize(110, 110))
-        self.list.setGridSize(QSize(135, 150))
-        self.list.itemClicked.connect(self.show)
-        splitter.addWidget(self.list)
+        # Bottom review Filmstrip. It owns filters, sort/page state and all
+        # dataset/page-scope actions, matching accepted review-page structure.
+        self.queue_card = self._card("TextCleanupQueueCard")
+        queue = QVBoxLayout(self.queue_card)
+        queue.setContentsMargins(10, 8, 10, 8)
+        queue.setSpacing(5)
 
-        right = QWidget()
-        right_layout = QVBoxLayout(right)
-        self.preview = ImagePreview()
-        self.preview.drawn.connect(self.new_box)
-        right_layout.addWidget(self.preview, 1)
-        self.legend = QLabel()
-        right_layout.addWidget(self.legend)
-        self.boxes = QListWidget()
-        self.boxes.itemChanged.connect(self.checked)
-        right_layout.addWidget(self.boxes)
-        image_nav = QHBoxLayout()
-        self.prev_image = QPushButton()
-        self.prev_image.clicked.connect(lambda: self.move_image(-1))
-        self.next_image = QPushButton()
-        self.next_image.clicked.connect(lambda: self.move_image(1))
-        image_nav.addWidget(self.prev_image)
-        image_nav.addWidget(self.next_image)
-        right_layout.addLayout(image_nav)
-        splitter.addWidget(right)
-        splitter.setSizes([500, 800])
-        layout.addWidget(splitter, 1)
-
-        page_nav = QHBoxLayout()
-        self.prev_page = QPushButton()
+        review_nav = QHBoxLayout()
+        self.queue_title = self._strong_label()
+        review_nav.addWidget(self.queue_title)
+        self.view_label = self._caption_label()
+        review_nav.addWidget(self.view_label)
+        self.view = QComboBox()
+        self.view.currentIndexChanged.connect(self.filter_changed)
+        review_nav.addWidget(self.view)
+        self.sort_label = self._caption_label()
+        review_nav.addWidget(self.sort_label)
+        self.sort = QComboBox()
+        self.sort.currentIndexChanged.connect(self.filter_changed)
+        review_nav.addWidget(self.sort)
+        review_nav.addStretch(1)
+        self.prev_page = self._button("weak")
         self.prev_page.clicked.connect(lambda: self.change_page(-1))
-        self.page_label = QLabel()
-        self.next_page = QPushButton()
+        self.page_label = self._caption_label()
+        self.next_page = self._button("weak")
         self.next_page.clicked.connect(lambda: self.change_page(1))
-        page_nav.addStretch(1)
-        page_nav.addWidget(self.prev_page)
-        page_nav.addWidget(self.page_label)
-        page_nav.addWidget(self.next_page)
-        page_nav.addStretch(1)
-        layout.addLayout(page_nav)
+        review_nav.addWidget(self.prev_page)
+        review_nav.addWidget(self.page_label)
+        review_nav.addWidget(self.next_page)
+        queue.addLayout(review_nav)
+
+        self.list = QListWidget()
+        self.list.setObjectName("TextCleanupFilmstrip")
+        self.list.setViewMode(QListView.IconMode)
+        self.list.setFlow(QListView.LeftToRight)
+        self.list.setWrapping(False)
+        self.list.setMovement(QListView.Static)
+        self.list.setResizeMode(QListView.Adjust)
+        self.list.setSelectionMode(QListWidget.SingleSelection)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.list.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.list.setIconSize(QSize(112, 82))
+        self.list.setGridSize(QSize(150, 122))
+        self.list.setFixedHeight(130)
+        self.list.setSpacing(4)
+        self.list.itemClicked.connect(self.show)
+        queue.addWidget(self.list)
+
+        actions = QHBoxLayout()
+        actions.setSpacing(8)
+        self.batch_btn = self._button("primary")
+        self.batch_btn.setMinimumHeight(42)
+        self.batch_btn.setMinimumWidth(180)
+        self.batch_btn.clicked.connect(self.start_batch)
+        actions.addWidget(self.batch_btn)
+        self.select_suggested_btn = self._button("normal")
+        self.select_suggested_btn.setMinimumHeight(40)
+        self.select_suggested_btn.clicked.connect(self.select_suggested)
+        actions.addWidget(self.select_suggested_btn)
+        self.clear_page_btn = self._button("weak")
+        self.clear_page_btn.setMinimumHeight(40)
+        self.clear_page_btn.clicked.connect(self.clear_page)
+        actions.addWidget(self.clear_page_btn)
+        actions.addStretch(1)
+        self.cancel_batch_btn = self._button("weak")
+        self.cancel_batch_btn.clicked.connect(self.cancel_batch)
+        self.cancel_batch_btn.hide()
+        actions.addWidget(self.cancel_batch_btn)
+        queue.addLayout(actions)
+        layout.addWidget(self.queue_card)
+
+        self.apply_visual_style()
         self.retranslate()
+
+    def apply_visual_style(self):
+        self.setStyleSheet(
+            "QWidget#TextCleanupTab { background:#f5f7fa; color:#1f2328; }"
+            "QSplitter#TextCleanupWork::handle { background:rgba(0,0,0,0.04); }"
+            "QListWidget#TextCleanupRegions { background:#ffffff; border:1px solid #dfe5eb;"
+            " border-radius:8px; padding:4px; outline:none; }"
+            "QListWidget#TextCleanupRegions::item { min-height:34px; padding:4px 6px;"
+            " border-radius:6px; }"
+            "QListWidget#TextCleanupRegions::item:selected { background:#e8f2fb; color:#0f6cbd; }"
+            "QListWidget#TextCleanupFilmstrip { background:transparent; border:none; outline:none; }"
+            "QListWidget#TextCleanupFilmstrip::item { border:1px solid #e0e5ea; border-radius:8px;"
+            " padding:5px; margin:2px; background:#ffffff; }"
+            "QListWidget#TextCleanupFilmstrip::item:hover { border:1px solid #9fc6e8; background:#fbfdff; }"
+            "QListWidget#TextCleanupFilmstrip::item:selected { border:2px solid #55a3dc;"
+            " background:#e8f2fb; color:#0f6cbd; font-weight:700; }"
+            "QPushButton#TextCleanupManualDraw:checked { background:#1f7a4e; color:white;"
+            " border:2px solid #38b877; font-weight:700; }"
+            "QPushButton[primaryAction='true'] { background:#0f6cbd; color:white; font-weight:600; }"
+            "QPushButton[weakAction='true'] { border:0; background:transparent; }"
+        )
+
+    def toggle_filter_controls(self):
+        self._filter_controls_expanded = not self._filter_controls_expanded
+        self.filter_controls.setVisible(self._filter_controls_expanded)
+        self.update_filter_toggle_text()
+
+    def update_filter_toggle_text(self):
+        self.filter_toggle_btn.setText(
+            self._tr("收起筛选参数") if self._filter_controls_expanded
+            else self._tr("调整筛选参数…")
+        )
+
+    def update_filter_summary(self, *_):
+        self.filter_summary.setText(
+            self._tr("最小高 {height} · 最小面积 {area} · 最低置信度 {confidence:.2f}").format(
+                height=self.min_height.value(),
+                area=self.min_area.value(),
+                confidence=self.min_conf.value(),
+            )
+        )
+
+    def change_manual_draw_mode(self, enabled):
+        self.preview.set_draw_mode(bool(enabled))
+        self.update_add_button_text()
 
     def pick_input(self):
         value = QFileDialog.getExistingDirectory(
@@ -432,6 +711,7 @@ class SubtitleTab(QWidget):
         self.scan.setEnabled(False)
         self.pick_input_btn.setEnabled(False)
         self.cancel_scan_btn.setEnabled(True);self.cancel_scan_btn.show()
+        self.bar.show()
         self.bar.setRange(0, 0)
         self.thread = QThread(self)
         self.worker = TextScan(
@@ -507,27 +787,57 @@ class SubtitleTab(QWidget):
 
     def filtered(self):
         mode = _combo_value(self.view)
+        sort_mode = _combo_value(self.sort)
         output = []
+        metrics = {}
         for index, record in enumerate(self.records):
             good = self.eligible(record)
-            if mode == "仅显示需要修复" and not any(
-                record.selected[item] for item in good
-            ):
+            selected = sum(
+                bool(record.selected[item])
+                for item in good
+                if item < len(record.selected)
+            )
+            confidence = max(
+                (
+                    float(record.scores[item])
+                    if item < len(record.scores)
+                    else 1.0
+                )
+                for item in good
+            ) if good else 0.0
+            if mode == "仅显示需要修复" and not selected:
                 continue
             if mode == "仅显示有文字" and not good:
                 continue
             if mode == "仅显示人工修改" and not any(record.manual):
                 continue
             output.append(index)
-        return output
+            metrics[index] = (len(good), selected, confidence)
+
+        if sort_mode == "原始顺序":
+            return output
+
+        def sort_key(index):
+            detected, selected, confidence = metrics[index]
+            record = self.records[index]
+            if sort_mode == "有效检测数量：多→少":
+                return (-detected, -selected, -confidence, index)
+            if sort_mode == "最高置信度：高→低":
+                return (-confidence, -detected, -selected, index)
+            if sort_mode == "文件名：A→Z":
+                return (record.path.name.casefold(), index)
+            priority = 0 if selected else (1 if detected else 2)
+            return (priority, -selected, -detected, -confidence, index)
+
+        return sorted(output, key=sort_key)
 
     def status_text(self, record):
         good = self.eligible(record)
         return (
             f"{record.path.name}\n"
-            + self._tr("检测 {detected} · 建议 {suggested}{manual}").format(
+            + self._tr("有效检测 {detected} · 已选 {selected}{manual}").format(
                 detected=len(good),
-                suggested=sum(record.selected[index] for index in good),
+                selected=sum(record.selected[index] for index in good),
                 manual=self._tr(" · 人工") if any(record.manual) else "",
             )
         )
@@ -539,7 +849,7 @@ class SubtitleTab(QWidget):
 
     def refresh(self, preserve=True):
         old = self.current
-        scroll = self.list.verticalScrollBar().value()
+        scroll = self.list.horizontalScrollBar().value()
         self.visible = self.filtered()
         pages = max(1, math.ceil(len(self.visible) / self.PAGE_SIZE))
         self.page = min(self.page, pages - 1)
@@ -558,24 +868,49 @@ class SubtitleTab(QWidget):
             item.setData(Qt.UserRole, index)
             self.list.addItem(item)
             self.item_by_record[index] = item
+        start = self.page * self.PAGE_SIZE + 1 if shown else 0
+        end = start + len(shown) - 1 if shown else 0
         self.page_label.setText(
-            self._tr("第 {page}/{pages} 页 · 显示 {shown} / {total} 张").format(
-                page=self.page + 1,
-                pages=pages,
-                shown=len(shown),
-                total=len(self.visible),
+            self._tr("第 {page}/{pages} 页 · 第 {start}–{end} / {total} 张").format(
+                page=self.page + 1, pages=pages,
+                start=start, end=end, total=len(self.visible),
             )
         )
         self.prev_page.setEnabled(self.page > 0)
         self.next_page.setEnabled(self.page + 1 < pages)
         self.update_summary()
         self.start_thumbnails(token, shown)
-        if preserve and old in self.item_by_record:
+        if old in self.item_by_record:
             self.list.setCurrentItem(self.item_by_record[old])
-            QTimer.singleShot(
-                0,
-                lambda: self.list.verticalScrollBar().setValue(scroll),
-            )
+            if preserve:
+                QTimer.singleShot(
+                    0,
+                    lambda: self.list.horizontalScrollBar().setValue(scroll),
+                )
+        elif old >= 0:
+            # The right preview must never keep editing a record that is no
+            # longer on the displayed page/filter. It made page navigation
+            # misleading and allowed selected-region actions on a hidden image.
+            self.current = -1
+            self.preview.set_data(None, [], [], [])
+            self.current_name.setText(self._tr("未选择图片"))
+            self.current_state.setText("")
+            self.boxes.blockSignals(True)
+            self.boxes.clear()
+            self.boxes.blockSignals(False)
+
+    def sync_review_priority(self, follow_current=False):
+        """Refresh a changed queue without restarting thumbnails for static order.
+
+        For edits to a single image, follow that image to its new page.
+        Page-wide actions instead retain the page selected at click time.
+        """
+        updated = self.filtered()
+        if updated == self.visible:
+            return
+        if follow_current and self.current in updated:
+            self.page = updated.index(self.current) // self.PAGE_SIZE
+        self.refresh(False)
 
     def filter_changed(self, *_):
         self.page = 0
@@ -632,6 +967,7 @@ class SubtitleTab(QWidget):
             record.selected,
             record.manual,
         )
+        self.current_name.setText(record.path.name)
         self.refresh_boxes()
 
     def move_image(self, delta):
@@ -653,6 +989,18 @@ class SubtitleTab(QWidget):
         self.boxes.clear()
         if self.current >= 0:
             record = self.records[self.current]
+            eligible = self.eligible(record)
+            selected_count = sum(
+                bool(record.selected[index])
+                for index in eligible
+                if index < len(record.selected)
+            )
+            self.current_state.setText(
+                self._tr("{regions} 个区域 · 已选 {selected}").format(
+                    regions=len(record.boxes),
+                    selected=selected_count,
+                )
+            )
             for index, box in enumerate(record.boxes):
                 points = np.asarray(box)
                 state = (
@@ -698,6 +1046,7 @@ class SubtitleTab(QWidget):
         )
         self.update_item(self.current)
         self.update_summary()
+        self.sync_review_priority(follow_current=True)
         self.schedule_save()
 
     def new_box(self, box):
@@ -718,6 +1067,7 @@ class SubtitleTab(QWidget):
         self.refresh_boxes()
         self.update_item(self.current)
         self.update_summary()
+        self.sync_review_priority(follow_current=True)
         self.schedule_save()
 
     def delete(self):
@@ -745,12 +1095,14 @@ class SubtitleTab(QWidget):
         self.refresh_boxes()
         self.update_item(self.current)
         self.update_summary()
+        self.sync_review_priority(follow_current=True)
         self.schedule_save()
 
     def select_suggested(self):
-        for index in self.visible[
+        page_indices = list(self.visible[
             self.page * self.PAGE_SIZE : (self.page + 1) * self.PAGE_SIZE
-        ]:
+        ])
+        for index in page_indices:
             record = self.records[index]
             for box_index, suggested in enumerate(record.suggested):
                 if suggested:
@@ -767,12 +1119,14 @@ class SubtitleTab(QWidget):
             )
             self.refresh_boxes()
         self.update_summary()
+        self.sync_review_priority()
         self.schedule_save()
 
     def clear_page(self):
-        for index in self.visible[
+        page_indices = list(self.visible[
             self.page * self.PAGE_SIZE : (self.page + 1) * self.PAGE_SIZE
-        ]:
+        ])
+        for index in page_indices:
             record = self.records[index]
             record.selected = [False] * len(record.selected)
             record.manual = [True] * len(record.manual)
@@ -787,6 +1141,7 @@ class SubtitleTab(QWidget):
             )
             self.refresh_boxes()
         self.update_summary()
+        self.sync_review_priority()
         self.schedule_save()
 
     def update_summary(self):
@@ -797,7 +1152,7 @@ class SubtitleTab(QWidget):
         )
         manual = sum(any(record.manual) for record in self.records)
         self.summary.setText(
-            self._tr("检测到文字：{detected} · 建议修复：{selected} · 人工修改：{manual}").format(
+            self._tr("有效检测：{detected} · 已选修复：{selected} · 人工修改：{manual}").format(
                 detected=detected, selected=selected, manual=manual
             )
         )
@@ -849,6 +1204,7 @@ class SubtitleTab(QWidget):
         self.pick_input_btn.setEnabled(False)
         self.batch_btn.setEnabled(False)
         self.cancel_batch_btn.setEnabled(True);self.cancel_batch_btn.show()
+        self.bar.show()
         self.bar.setRange(0, len(self.records))
         self.bar.setValue(0)
         self.bar.setFormat(self._tr("批量处理准备中…"))
