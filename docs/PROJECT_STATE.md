@@ -83,16 +83,16 @@ Historical repository note:
 
 ## Current objective
 
-**2026-11-21 active checkpoint: integrate the individually developed v0.4 modules into one Draft, non-destructive Windows QA candidate (#113). This is not v0.4 completion, a user HUMAN PASS, or permission to merge.**
+**2026-12-14 active checkpoint: refresh the internal v0.4 integration branch with the visually accepted, fully automated Text Cleanup production implementation. This is not v0.4 completion, a release candidate, or a request for user Portable QA.**
 
-1. The integration branch `integration/v04-settings-text-duplicate-qa` begins with #110's checked Settings / stable delta-only updater (commit `120ea3d`), layers in #111 Text Cleanup review navigation/manual ROI/priority-sorting regression (`248b523`), and layers in #109's Duplicate Review production Qt UI, regression and unified QA script (`f670699`). Keep each feature's underlying architectural boundary intact.
-2. Combine English i18n catalog entries from all modules; do not replace the Settings catalog with a stale pre-Settings translation file. This is a file-level integration, not an automatic merge or closure of existing Drafts #90/#109/#110/#111.
-3. Verify combined Qt/Windows builds, settings persistence and stable update, Text Cleanup and Duplicate Review behavior, DirectML Portable and v0.3.1 user-state migration in the existing bounded QA workflow. Reuse existing verified full Portable/model assets; never force another large user download.
-4. Old #109's CI delta workflow was tied to an immutable *historical* target artifact. On this branch it is explicitly gated to a successful current target workflow run and exact commit (manual input), so an obsolete ZIP cannot masquerade as a new integrated delta.
-5. High-priority crash report #112: user reports frequent unexpected exits in a previously deployed QA Portable. Treat as unresolved and unknown build/root cause until historical logs/build SHA or real Windows evidence proves otherwise; release-blocking if reproduced. Do not make speculative fixes or infer earlier crash repairs cover this.
-6. Real GUI acceptance and any release remain HUMAN UNVERIFIED. No original image, old stable install, cache, models or settings may be overwritten during preparation.
+1. The integration branch still preserves #110 Settings/stable delta-update semantics and #109/#90 Duplicate Review integration. Shared catalogs must be merged, never replaced by one feature branch.
+2. Text Cleanup #111 visual prototype #116 received explicit user visual acceptance. The verified production source at `483064ad` is now synced here: image-first current-image workspace, compact inspector, bottom Filmstrip queue, shared Auto Crop / Composite action hierarchy, manual-draw enabled state and progressive threshold disclosure.
+3. No Text Cleanup OCR/model/repair/persistence/source-data semantics changed. Its standalone exact-head checks passed Py3.9/3.12, i18n live switch + packaged catalog, architecture, Composite regression, Windows Portable and real Qt production render.
+4. Re-run combined integration CI after this sync. Fix integration-only conflicts here; do not rewrite #111 or #110 merely to make the aggregate pass.
+5. #112 remains a high-priority unknown-build crash report and a release blocker if reproduced. Do not infer a root cause from older v0.3 incidents.
+6. No original image, stable v0.3.1 install, cache, model or settings data may be overwritten. Avoid repeat full-Package/model downloads.
 
-**v0.4 scope still open:** #60 umbrella includes broader Text Cleanup quality/existing-box editing, Dataset Review modernization, Source Organizer UI consistency, dataset-level recommendation explainability/coverage and other explicitly tracked backlog. A unified QA candidate is not completion of all features.
+**v0.4 scope remains open:** #60 still contains broader Text Cleanup quality/existing-box editing, Dataset Review modernization, Source Organizer consistency, dataset-level recommendation explainability/coverage and other explicitly tracked work. This branch remains internal integration development only.
 
 ## Accepted future directions
 
@@ -125,7 +125,7 @@ Execution ordering among these directions is intentionally **not inferred here**
 - #80 carry-forward behavior is **HUMAN UNVERIFIED on the v0.4/src-layout build** until the next coherent v0.4 checkpoint. v0.3.1 itself was real-use verified; do not infer that verification automatically covers the newly ported src-layout build.
 - Duplicate Review production PR #90 is **HUMAN UNVERIFIED** despite green automation; the user explicitly deferred that HUMAN PASS while continuing the UI project.
 - Composite Split prototype #91 is HUMAN PASS and closed unmerged as visual reference evidence.
-- Composite Split production PR #93 is HUMAN UNVERIFIED until the production checkpoint is explicitly accepted.
+- Composite Split production PR #93 received production HUMAN PASS and is merged; later aggregate v0.4 behavior remains separately HUMAN UNVERIFIED.
 - eDifFIQA-T GPU compatibility: **target RTX core math / bounded model performance REAL-DEVICE PASS (2026-11-07)**, including disclosed single CPU `Gelu` per inference; historical first-check strict CPU-helper rejection was a test policy error. The integrated v0.4 app experience remains **HUMAN UNVERIFIED** until a coherent product checkpoint. No need to rerun this standalone GPU probe.
 - PR #103 background enrichment is HUMAN UNVERIFIED. Non-destructive automated coverage should land first; do not interrupt the user for per-fix QA unless automation exposes a blocker.
 - New v0.4 behavior must track HUMAN UNVERIFIED items in GitHub until a checkpoint.
