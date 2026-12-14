@@ -530,8 +530,91 @@ If this is a previously exported review bundle, it can still be matched safely u
 </context>
   <context>
     <name>TextCleanupTab</name>
-    <message><source>有效检测：{detected} · 已选修复：{selected} · 人工修改：{manual}</source><translation>Eligible Detections: {detected} · Selected for Repair: {selected} · Manually Modified: {manual}</translation></message>
+    <message><source>选择输入目录</source><translation>Select Input Folder</translation></message>
+    <message><source>选择输出目录</source><translation>Select Output Folder</translation></message>
+    <message><source>未选择输入目录</source><translation>No input folder selected</translation></message>
+    <message><source>未选择输出目录</source><translation>No output folder selected</translation></message>
+    <message><source>扫描文字</source><translation>Scan Text</translation></message>
+    <message><source>删除选中区域</source><translation>Delete Selected Region</translation></message>
+    <message><source>方式</source><translation>Method</translation></message>
+    <message><source>Mask 扩张 </source><translation>Mask Expansion </translation></message>
+    <message><source>修复半径 </source><translation>Repair Radius </translation></message>
+    <message><source>预览修复</source><translation>Preview Repair</translation></message>
+    <message><source>批量处理到新目录</source><translation>Batch Process to New Folder</translation></message>
+    <message><source>查看</source><translation>View</translation></message>
+    <message><source>全选建议修复</source><translation>Select All Suggested Repairs</translation></message>
+    <message><source>取消当前页全部</source><translation>Clear Current Page</translation></message>
+    <message><source>最小高 </source><translation>Min Height </translation></message>
+    <message><source>最小面积 </source><translation>Min Area </translation></message>
+    <message><source>最低置信度 </source><translation>Min Confidence </translation></message>
+    <message><source>灰色＝检测到文字；绿色＝建议/已选修复；橙色＝人工修改。勾选仅控制修复。</source><translation>Gray = detected text; Green = suggested/selected repair; Orange = manual edit. Checkboxes only control repair.</translation></message>
+    <message><source>上一张</source><translation>Previous Image</translation></message>
+    <message><source>下一张</source><translation>Next Image</translation></message>
+    <message><source>上一页</source><translation>Previous</translation></message>
+    <message><source>下一页</source><translation>Next</translation></message>
+    <message><source>第 0/0 页</source><translation>Page 0/0</translation></message>
+    <message><source>添加区域：开</source><translation>Add Region: On</translation></message>
+    <message><source>添加区域：关</source><translation>Add Region: Off</translation></message>
+    <message><source>选择待去字幕图片目录</source><translation>Select Images for Text Cleanup</translation></message>
+    <message><source>选择输出目录（只写新文件）</source><translation>Select Output Folder (new files only)</translation></message>
+    <message><source>扫描失败</source><translation>Scan Failed</translation></message>
+    <message><source>扫描文字 {current}/{total}: {name}</source><translation>Scanning text {current}/{total}: {name}</translation></message>
+    <message><source>扫描完成：{count} 张</source><translation>Scan complete: {count} images</translation></message>
+    <message><source>检测 {detected} · 建议 {suggested}{manual}</source><translation>Detected {detected} · Suggested {suggested}{manual}</translation></message>
+    <message><source> · 人工</source><translation> · Manual</translation></message>
+    <message><source>第 {page}/{pages} 页 · 显示 {shown} / {total} 张</source><translation>Page {page}/{pages} · Showing {shown} / {total}</translation></message>
+    <message><source>建议修复</source><translation>Suggested Repair</translation></message>
+    <message><source>检测到文字</source><translation>Text Detected</translation></message>
+    <message><source>（人工）</source><translation> (Manual)</translation></message>
+    <message><source>{state} · 区域 {index}: </source><translation>{state} · Region {index}: </translation></message>
+    <message><source>检测到文字：{detected} · 建议修复：{selected} · 人工修改：{manual}</source><translation>Text detected: {detected} · Suggested repairs: {selected} · Manual changes: {manual}</translation></message>
+    <message><source>首次使用 MI-GAN</source><translation>First Use of MI-GAN</translation></message>
+    <message><source>首次使用会自动从上游下载约 28 MB 的 MI-GAN 模型。下载完成后会自动校验文件。</source><translation>On first use, the app will download the ~28 MB MI-GAN model from upstream and verify it automatically.</translation></message>
+    <message><source>预览修复失败</source><translation>Repair Preview Failed</translation></message>
+    <message><source>缺少内容</source><translation>Missing Input</translation></message>
+    <message><source>请先选择输入、输出目录并扫描文字。</source><translation>Select input and output folders and scan for text first.</translation></message>
+    <message><source>输出目录无效</source><translation>Invalid Output Folder</translation></message>
+    <message><source>输出目录必须是源目录以外的新目录。</source><translation>The output folder must be a new folder outside the source folder.</translation></message>
+    <message><source>批量处理准备中…</source><translation>Preparing Batch Processing…</translation></message>
+    <message><source>批量处理 {current}/{total}: {name}</source><translation>Batch processing {current}/{total}: {name}</translation></message>
+    <message><source>批量处理完成：{count} 张</source><translation>Batch processing complete: {count} images</translation></message>
+    <message><source>批量处理完成</source><translation>Batch Processing Complete</translation></message>
+    <message><source>已写入 {count} 张图片到新目录：
+{output}
 
+源图片未被修改。</source><translation>Wrote {count} images to the new folder:
+{output}
+
+Source images were not modified.</translation></message>
+    <message><source>批量处理失败</source><translation>Batch Processing Failed</translation></message>
+    <message><source>AI 修复（MI-GAN）</source><translation>AI Repair (MI-GAN)</translation></message>
+    <message><source>快速修复（TELEA）</source><translation>Fast Repair (TELEA)</translation></message>
+    <message><source>Navier-Stokes</source><translation>Navier-Stokes</translation></message>
+    <message><source>全部图片</source><translation>All Images</translation></message>
+    <message><source>仅显示需要修复</source><translation>Needs Repair Only</translation></message>
+    <message><source>仅显示有文字</source><translation>Contains Text Only</translation></message>
+    <message><source>仅显示人工修改</source><translation>Manual Changes Only</translation></message>
+      <message><source>取消扫描</source><translation>Cancel Scan</translation></message>
+    <message><source>正在取消扫描…</source><translation>Cancelling scan…</translation></message>
+    <message><source>扫描已取消</source><translation>Scan cancelled</translation></message>
+    <message><source>准备扫描…</source><translation>Preparing scan…</translation></message>
+    <message><source>取消批量处理</source><translation>Cancel Batch Processing</translation></message>
+    <message><source>正在取消批量处理…</source><translation>Cancelling batch processing…</translation></message>
+    <message><source>批量处理已取消</source><translation>Batch processing cancelled</translation></message>
+    <message><source>排序</source><translation>Sort</translation></message>
+    <message><source>优先待处理</source><translation>Review Priority</translation></message>
+    <message><source>原始顺序</source><translation>Original Order</translation></message>
+    <message><source>有效检测数量：多→少</source><translation>Eligible Detections: Most First</translation></message>
+    <message><source>最高置信度：高→低</source><translation>Highest Confidence: High to Low</translation></message>
+    <message><source>文件名：A→Z</source><translation>Filename: A to Z</translation></message>
+    <message><source>开启后在右侧大图上拖动鼠标绘制修复框；再次点击退出绘制。</source><translation>Click to enable, then drag on the large preview to draw a repair box. Click again to stop drawing.</translation></message>
+    <message><source>灰色＝有效检测；绿色＝已选修复；橙色＝人工修改。勾选仅控制修复。</source><translation>Gray: eligible detection; green: selected for repair; orange: manual change. Checkboxes only control repair.</translation></message>
+    <message><source>手动补框：开启</source><translation>Manual Box: On</translation></message>
+    <message><source>手动补框</source><translation>Draw Manual Box</translation></message>
+    <message><source>第 {page}/{pages} 页 · 第 {start}–{end} / {total} 张</source><translation>Page {page}/{pages} · Images {start}–{end} of {total}</translation></message>
+    <message><source>第 0/0 页 · 第 0–0 / 0 张</source><translation>Page 0/0 · Images 0–0 of 0</translation></message>
+    <message><source>有效检测 {detected} · 已选 {selected}{manual}</source><translation>Eligible {detected} · Selected {selected}{manual}</translation></message>
+    <message><source>有效检测：{detected} · 已选修复：{selected} · 人工修改：{manual}</source><translation>Eligible Detections: {detected} · Selected for Repair: {selected} · Manually Modified: {manual}</translation></message>
     <message><source>文字清理</source><translation>Text Cleanup</translation></message>
     <message><source>先复核图片与修复区域，再批量写入新目录；源图片保持不变。</source><translation>Review images and repair regions first, then batch-write to a new folder; source images stay unchanged.</translation></message>
     <message><source>输入</source><translation>Input</translation></message>
@@ -555,8 +638,8 @@ If this is a previously exported review bundle, it can still be matched safely u
 </context>
   <context>
     <name>ImagePreview</name>
-    <message><source>拖拽绘制修复区域</source><translation>Drag to Draw a Repair Area</translation></message>
-
+    <message><source>选择缩略图查看文字框</source><translation>Select a thumbnail to view text boxes</translation></message>
+      <message><source>拖拽绘制修复区域</source><translation>Drag to Draw a Repair Area</translation></message>
 </context>
   <context>
     <name>SettingsPage</name>
