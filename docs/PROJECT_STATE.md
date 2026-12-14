@@ -98,7 +98,7 @@ Historical repository note:
 4. Settings #110 remains functionally implemented; visual-only candidate #115 is the current review reference. Do not redesign update semantics or move Software Updates out of Settings.
 5. **Text Cleanup visual prototype #116 received explicit user visual acceptance on 2026-12-14.** Production #111 now carries that accepted image-first layout at head `483064ad`: current-image workspace + inspector, bottom Filmstrip queue, shared Auto Crop / Composite action hierarchy, strong manual-draw state, progressive filter disclosure and hidden idle progress strip. No OCR/model/repair/source-data semantics changed.
 6. Exact-head #111 validation is green across Text Cleanup Py3.9/3.12 + Portable smoke, i18n live switching + packaged catalog, Architecture, Composite regression, Windows Portable and real production Qt renders. Production #111 remains HUMAN UNVERIFIED for later integrated/runtime acceptance; the visual design itself is already accepted.
-7. Refresh internal integration #113 with the current #111 production files/tests/translations, preserving #110 Settings and Duplicate resources rather than overwriting shared catalogs. Stability bug #112 remains a release blocker if reproducible.
+7. Internal integration #113 is now refreshed at exact head `0179255be5a334ebc0a8b2b109bc19e3652765f5`: current #111 production source/tests are synced byte-for-byte, the complete Text Cleanup i18n contexts coexist with Settings/Duplicate catalogs, and exact-head combined CI finished with 18 SUCCESS, the manual delta workflow SKIPPED by design on PR, and zero failures. #113 remains internal/HUMAN UNVERIFIED; stability bug #112 remains a release blocker if reproduced.
 
 ## Accepted future directions
 
@@ -137,10 +137,10 @@ Execution ordering among these directions is intentionally **not inferred here**
 
 ## Next action
 
-1. Sync the verified Text Cleanup production head from #111 into internal integration #113 with a manual shared-i18n merge; run the combined Windows checks. Do not turn #113 into a user QA handoff.
-2. Keep Settings #110/#115 as the next bounded visual-to-production slice unless the user changes direction. Reuse the same accepted action hierarchy and do not alter stable-update semantics.
+1. Treat the Text Cleanup visual-to-production slice as repository-side complete but keep #111 Draft / HUMAN UNVERIFIED for later integrated real-use acceptance; do not merge merely because automation is green.
+2. The next bounded UI slice is Settings #110/#115 unless the user changes direction. Preserve the already implemented stable-update semantics and reuse the same established Fluent/action hierarchy rather than redesigning the updater.
 3. Reconcile Duplicate Review #90 against current `main` deliberately because its old branch diverges; do not blindly merge the dirty PR.
-4. Only after the bounded production surfaces are integrated should #112 stability evidence and a coherent real Windows human QA candidate be prepared. Reuse existing G:-scoped assets and avoid repeated full Portable/model downloads.
+4. Before any v0.4 release or unified user Portable QA, investigate #112 from the exact existing G:-scoped QA build/log evidence. Reuse existing assets and avoid repeated full Portable/model downloads.
 
 ## Do not repeat
 
