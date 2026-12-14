@@ -1,8 +1,9 @@
 name: v0.4 Unified QA Incremental DirectML Delta
 
-# Build deltas only from an explicitly selected successful CURRENT
-# integrated QA run. Do not silently reuse the old pinned DirectML target.
 on:
+  pull_request:
+    branches: [main]
+    paths: ["tools/qa-unified-v04.ps1", "tools/build-qa-delta.ps1", ".github/workflows/qa-unified-delta.yml", "docs/PROJECT_STATE.md"]
   workflow_dispatch:
     inputs:
       target_run_id:
@@ -20,6 +21,7 @@ permissions:
 
 jobs:
   windows-delta:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: windows-latest
     timeout-minutes: 45
     env:
@@ -33,8 +35,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path base-artifact,target-artifact | Out-Null
           gh run download 42382490831 --repo JInghoeg/face-lora-dataset-selector --name Face-LoRA-Dataset-Selector-Windows-x64-Portable --dir base-artifact
           if ($LASTEXITCODE -ne 0) { throw "Pinned CPU artifact download failed." }
-          $run = "${{ inputs.target_run_id }}"
-          $expectedCommit = "${{ inputs.target_commit }}"
+          $run = "${{ github.event.inputs.target_run_id }}"
+          $expectedCommit = "${{ github.event.inputs.target_commit }}"
           if ($run -notmatch '^\d+          $base="base-artifact\Face-LoRA-Dataset-Selector-Windows-x64-Portable.zip"
           $target="target-artifact\Face-LoRA-v04-Unified-DirectML-Portable.zip"
           foreach ($zip in @($base,$target)) {
@@ -78,8 +80,8 @@ jobs:
             OldRoot = $old
             BaseAppRoot = $base
             LocalDeltaZip = 'v04-unified-directml-from-cpu.zip'
-            ArtifactId = "${{ inputs.target_run_id }}"
-            ArtifactCommit = "${{ inputs.target_commit }}"
+            ArtifactId = "${{ github.event.inputs.target_run_id }}"
+            ArtifactCommit = "${{ github.event.inputs.target_commit }}"
             PrepareOnly = $true
             CiFixture = $true
           }
@@ -155,8 +157,8 @@ jobs:
             OldRoot = $old
             BaseAppRoot = $base
             LocalDeltaZip = 'v04-unified-directml-from-cpu.zip'
-            ArtifactId = "${{ inputs.target_run_id }}"
-            ArtifactCommit = "${{ inputs.target_commit }}"
+            ArtifactId = "${{ github.event.inputs.target_run_id }}"
+            ArtifactCommit = "${{ github.event.inputs.target_commit }}"
             PrepareOnly = $true
             CiFixture = $true
           }
@@ -241,8 +243,8 @@ jobs:
             OldRoot = $old
             BaseAppRoot = $base
             LocalDeltaZip = 'v04-unified-directml-from-cpu.zip'
-            ArtifactId = "${{ inputs.target_run_id }}"
-            ArtifactCommit = "${{ inputs.target_commit }}"
+            ArtifactId = "${{ github.event.inputs.target_run_id }}"
+            ArtifactCommit = "${{ github.event.inputs.target_commit }}"
             PrepareOnly = $true
             CiFixture = $true
           }
