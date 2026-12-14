@@ -40,6 +40,25 @@ def main():
     assert tab.scan is not None
     assert tab.sort.currentData() == "优先待处理"
 
+    # Accepted v0.4 production hierarchy: current-image preview remains local,
+    # while page/dataset actions live with the bottom review queue.
+    assert tab.preview_btn.parentWidget() is tab.repair_card
+    assert tab.batch_btn.parentWidget() is tab.queue_card
+    assert tab.select_suggested_btn.parentWidget() is tab.queue_card
+    assert tab.clear_page_btn.parentWidget() is tab.queue_card
+    assert tab.filter_controls.isHidden()
+    tab.toggle_filter_controls()
+    assert not tab.filter_controls.isHidden()
+    tab.toggle_filter_controls()
+    assert tab.filter_controls.isHidden()
+    tab.add.setChecked(True)
+    assert tab.preview.add
+    assert not tab.manual_state.isHidden()
+    assert "开启" in tab.add.text()
+    tab.add.setChecked(False)
+    assert not tab.preview.add
+    assert tab.manual_state.isHidden()
+
     # Review navigation/sorting: zero-result records stay accessible but no
     # longer occupy the front of the default review queue.
     tab.start_thumbnails = lambda *_args, **_kwargs: None
