@@ -511,6 +511,7 @@ If this is a previously exported review bundle, it can still be matched safely u
     <message><source>推理设备已保存；新建模型会话将使用此偏好，允许 CPU 回退</source><translation>Inference Preference Saved; New Sessions Will Apply It with CPU Fallback</translation></message>
     <message><source>后台预扫描已关闭</source><translation>Background Pre-scan Disabled</translation></message>
     <message><source>后台预扫描已开启</source><translation>Background Pre-scan Enabled</translation></message>
+    <message><source>新版界面主题已保存并立即同步</source><translation>Modern UI theme saved and synchronized immediately</translation></message>
 </context>
   <context>
     <name>TextCleanupTab</name>
@@ -629,5 +630,25 @@ Source images were not modified.</translation></message>
     <message><source>外观与语言</source><translation>Appearance &amp; Language</translation></message>
     <message><source>界面语言</source><translation>Interface Language</translation></message>
     <message><source>所有复核窗口与主界面的语言立即同步。</source><translation>Language changes apply immediately to the main window and all review dialogs.</translation></message>
+    <message><source>关闭</source><translation>Off</translation></message>
+    <message><source>开启</source><translation>On</translation></message>
+    <message><source>发现可用稳定版</source><translation>Stable Update Available</translation></message>
+    <message><source>软件更新状态</source><translation>Software Update Status</translation></message>
+    <message><source>当前版本 {current}    →    稳定版 {latest}</source><translation>Current {current}    →    Stable {latest}</translation></message>
+    <message><source>当前版本 {version}</source><translation>Current Version {version}</translation></message>
+    <message><source>增量更新 {size}</source><translation>Delta Update {size}</translation></message>
+    <message><source>自动检查稳定版</source><translation>Automatically Check Stable Releases</translation></message>
+    <message><source>默认仅检查版本元数据，不自动下载。实际下载与安装必须由用户明确点击。</source><translation>By default, only version metadata is checked; nothing is downloaded automatically. Download and installation require an explicit click.</translation></message>
+    <message><source>新版界面主题</source><translation>Modern UI Theme</translation></message>
+    <message><source>统一控制 Settings、Auto Crop、Composite Split、Duplicate Review 与 Text Cleanup；旧主界面将在后续 UI 更新时接入同一接口。</source><translation>Use one theme for Settings, Auto Crop, Composite Split, Duplicate Review and Text Cleanup; the legacy main view will join this interface during its later UI modernization.</translation></message>
+    <message><source>支持运行时切换的新版界面与主界面语言立即同步。</source><translation>Language changes apply immediately to modernized surfaces and the main interface where runtime switching is supported.</translation></message>
+    <message><source>完成数据集分析后，低优先级预扫描组合图拆分和裁剪候选；关闭不影响手动复核。</source><translation>After dataset analysis, pre-scan Composite Split and Auto Crop candidates at low priority; disabling it does not affect manual review.</translation></message>
+    <message><source>当前运行策略</source><translation>Current Runtime Strategy</translation></message>
+    <message><source>{device} · CPU 回退 · 后台预扫描 {scan}</source><translation>{device} · CPU fallback · Background pre-scan {scan}</translation></message>
+    <message><source>全局、稳定、低频的应用设置；新版界面统一使用同一主题偏好。</source><translation>Global, stable, low-frequency application settings; all modernized UI uses one shared theme preference.</translation></message>
+    <message><source>影响推理会话或后台分析节奏的设置集中在这里，不与视觉偏好混放。</source><translation>Settings that affect inference sessions or background-analysis cadence are kept here, separate from appearance preferences.</translation></message>
+    <message><source>稳定版更新只使用经过校验的兼容增量包，不静默下载完整 Portable。</source><translation>Stable updates use only verified compatible deltas and never silently download a full Portable package.</translation></message>
+    <message><source>Face LoRA Dataset Selector · {version}</source><translation>Face LoRA Dataset Selector · {version}</translation></message>
+    <message><source>设置保存在应用配置中，不写入数据集。</source><translation>Settings are stored in application configuration, not in the dataset.</translation></message>
 </context>
 </TS>
