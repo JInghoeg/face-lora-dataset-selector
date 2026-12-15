@@ -15,6 +15,7 @@ on:
       - "tests/settings_update_ui_smoke.py"
       - "tests/settings_preferences_smoke.py"
       - "src/ui/qt/settings_page.py"
+      - "src/ui/qt/modern_theme.py"
       - "src/ui/qt/__init__.py"
       - ".github/workflows/stable-update.yml"
       - ".github/workflows/build-portable.yml"
