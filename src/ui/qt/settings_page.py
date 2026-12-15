@@ -364,7 +364,7 @@ class SettingsPage(QWidget):
         self.theme_combo.setObjectName("SettingsTheme")
         self.theme_combo.setMinimumWidth(190)
         for mode in ("system", "light", "dark"):
-            self.theme_combo.addItem("", mode)
+            self.theme_combo.addItem("", userData=mode)
         self.theme_label, self.theme_description = self._add_setting(
             general_content,
             self._tr_key("新版界面主题"),
@@ -389,7 +389,7 @@ class SettingsPage(QWidget):
         self.device_combo.setObjectName("SettingsInferenceDevice")
         self.device_combo.setMinimumWidth(190)
         for value in ("auto", "gpu", "cpu"):
-            self.device_combo.addItem("", value)
+            self.device_combo.addItem("", userData=value)
         self.device_label, self.device_description = self._add_setting(
             compute_content,
             self._tr_key("推理设备"),
