@@ -797,7 +797,7 @@ class Window(QMainWindow):
         # i18n live-switch consumers and save/restore compatibility.
         self.language_label=self.settings_page.language_label
         self.language_combo=self.settings_page.language_combo
-        for code,label in SUPPORTED_LANGUAGES:self.language_combo.addItem(label,code)
+        for code,label in SUPPORTED_LANGUAGES:self.language_combo.addItem(label,userData=code)
         manager=ui_language_manager();language_index=self.language_combo.findData(manager.language)
         if language_index>=0:self.language_combo.setCurrentIndex(language_index)
         self.language_combo.currentIndexChanged.connect(lambda _=None:self.change_language())
