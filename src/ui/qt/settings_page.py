@@ -63,6 +63,16 @@ def _combo_value(combo):
     return "" if value is None else str(value)
 
 
+def _connect_checked(widget, slot):
+    """Bridge native QCheckBox and QFluentWidgets SwitchButton signals."""
+    for name in ("toggled", "checkedChanged"):
+        signal = getattr(widget, name, None)
+        if signal is not None:
+            signal.connect(slot)
+            return
+    raise AttributeError(f"{type(widget).__name__} has no checked-change signal")
+
+
 class SoftwareUpdateSection(QWidget):
     """Settings-owned update controls; no download happens without a click."""
 
@@ -117,7 +127,7 @@ class SoftwareUpdateSection(QWidget):
         auto_row.addLayout(auto_text, 1)
         self.auto_check = self._switch()
         self.auto_check.setChecked(bool(auto_check))
-        self.auto_check.toggled.connect(self.auto_check_changed.emit)
+        _connect_checked(self.auto_check, self.auto_check_changed.emit)
         auto_row.addWidget(self.auto_check, 0, Qt.AlignRight | Qt.AlignVCenter)
         outer.addWidget(self.auto_card)
 
@@ -422,11 +432,11 @@ class SettingsPage(QWidget):
 
         self.theme_combo.currentIndexChanged.connect(self._on_theme_changed)
         self.device_combo.currentIndexChanged.connect(self._on_device_changed)
-        self.background_check.toggled.connect(
-            self.background_enrichment_changed.emit
+        _connect_checked(
+            self.background_check, self.background_enrichment_changed.emit
         )
-        self.background_check.toggled.connect(
-            lambda _checked: self._update_strategy_text()
+        _connect_checked(
+            self.background_check, lambda _checked: self._update_strategy_text()
         )
 
         self.theme_controller.preference_changed.connect(
