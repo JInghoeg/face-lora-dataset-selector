@@ -90,15 +90,17 @@ Historical repository note:
 
 ## Current objective
 
-**2026-12-14 active phase: carry visually accepted small-module surfaces into production, then refresh the internal v0.4 integration branch. v0.4 is not complete and no user Portable QA is requested yet.**
+**2026-12-16 active phase: Settings visual-to-production is repository-side complete; reconcile Duplicate Review cleanly, then refresh the internal v0.4 integration branch. v0.4 is not complete and no user Portable QA is requested yet.**
 
 1. Keep the accepted small-module UI sequence from #75. Do **not** restart the rejected broad Dataset Review shell redesign (#83/#84, reverted by #87).
 2. Existing accepted visual references remain Auto Crop Fluent/Filmstrip and Composite Split prototype #91 / production #93.
-3. Duplicate Review production #90 has a freshly regenerated real-Qt dark render with its large three-state card status and group-advance behavior; keep its production work isolated until the remaining branch divergence is reconciled deliberately.
-4. Settings #110 remains functionally implemented; visual-only candidate #115 is the current review reference. Do not redesign update semantics or move Software Updates out of Settings.
-5. **Text Cleanup visual prototype #116 received explicit user visual acceptance on 2026-12-14.** Production #111 now carries that accepted image-first layout at head `483064ad`: current-image workspace + inspector, bottom Filmstrip queue, shared Auto Crop / Composite action hierarchy, strong manual-draw state, progressive filter disclosure and hidden idle progress strip. No OCR/model/repair/source-data semantics changed.
-6. Exact-head #111 validation is green across Text Cleanup Py3.9/3.12 + Portable smoke, i18n live switching + packaged catalog, Architecture, Composite regression, Windows Portable and real production Qt renders. Production #111 remains HUMAN UNVERIFIED for later integrated/runtime acceptance; the visual design itself is already accepted.
-7. Internal integration #113 is now refreshed at exact head `0179255be5a334ebc0a8b2b109bc19e3652765f5`: current #111 production source/tests are synced byte-for-byte, the complete Text Cleanup i18n contexts coexist with Settings/Duplicate catalogs, and exact-head combined CI finished with 18 SUCCESS, the manual delta workflow SKIPPED by design on PR, and zero failures. #113 remains internal/HUMAN UNVERIFIED; stability bug #112 remains a release blocker if reproduced.
+3. Text Cleanup visual prototype #116 has explicit HUMAN PASS. Production #111 at `483064ad` carries the accepted image-first layout and passed its standalone production render / Python 3.9+3.12 / i18n / Portable regressions. Keep #111 Draft / HUMAN UNVERIFIED for later integrated real-use acceptance.
+4. Settings visual prototype #115 now has explicit HUMAN PASS in Light and Dark. Production #110 at exact head `c0b1230c5f1906b7e8347a61e2cbd106d81ac198` carries the accepted Fluent layout and a shared `ModernThemeController`.
+5. The single persisted modern-UI theme preference remains `AppSettings.theme = system | light | dark`. Settings resolves/applies it immediately; Auto Crop and Composite quick toggles write through the same controller. Legacy Dataset Review is intentionally outside this styling slice and must consume the same interface when its later redesign begins.
+6. Exact-head #110 validation completed with **17 SUCCESS, 0 FAIL**: Settings real Light/Dark renders, Stable Incremental Updates, Python 3.9/3.12 i18n + packaged catalog, Auto Crop / Composite regressions, Architecture, Windows Portable and the other bounded feature gates all passed. Stable-updater behavior remains unchanged.
+7. Duplicate Review production #90 still carries the accepted visual implementation but its historical branch diverges from current `main` (ahead 23 / behind 14). Reconcile only the five bounded changed surfaces rather than blindly rebasing the historical branch: production widget, production smoke, workflow, translations and canonical state/provenance.
+8. Internal integration #113 remains green at its previous exact checkpoint `0179255be5a334ebc0a8b2b109bc19e3652765f5`, but it predates the final shared-theme Settings implementation. Refresh it only after Duplicate reconciliation and current Text Cleanup are connected to the same theme interface.
+9. #112 remains an unresolved v0.4 Portable crash report and a release blocker if reproduced.
 
 ## Accepted future directions
 
@@ -130,16 +132,15 @@ Execution ordering among these directions is intentionally **not inferred here**
 - Composite Split prototype #91 is HUMAN PASS and closed unmerged as visual reference evidence.
 - Composite Split production PR #93 received explicit production HUMAN PASS and is merged; later integrated v0.4 behavior remains separately HUMAN UNVERIFIED.
 - eDifFIQA-T GPU compatibility: **target RTX core math / bounded model performance REAL-DEVICE PASS (2026-11-07)**, including disclosed single CPU `Gelu` per inference; historical first-check strict CPU-helper rejection was a test policy error. The integrated v0.4 app experience remains **HUMAN UNVERIFIED** until a coherent product checkpoint. No need to rerun this standalone GPU probe.
-- PR #103 background enrichment is HUMAN UNVERIFIED. Non-destructive automated coverage should land first; do not interrupt the user for per-fix QA unless automation exposes a blocker.
-- New v0.4 behavior must track HUMAN UNVERIFIED items in GitHub until a checkpoint.
-- Destructive/data-loss/startup/release blockers still require prompt human verification when automation is insufficient.
-- Process/docs-only changes may use HUMAN NOT REQUIRED when they cannot change runtime/user behavior.
+- PR #103 background enrichment is HUMAN UNVERIFIED. Non-destructive automated coverage should land first; do not interrupt the user for per-fix QA unless automation exposes ## Next action
 
-## Next action
+1. Build a clean Duplicate Review reconciliation from current `main` using the accepted #90 production widget/tests without replaying its 23 historical commits. Preserve current `main` translations/state and merge only Duplicate-specific additions.
+2. Make Duplicate Review accept the shared modern theme controller by contract/duck typing while retaining its standalone light/dark fallback; no duplicate algorithm, ranking, persistence or schema behavior changes.
+3. Run real production Duplicate renders and Python 3.9/3.12/Portable regressions on the clean reconciliation.
+4. Refresh internal integration #113 with exact #110 Settings/shared-theme source, #111 Text Cleanup production, and the reconciled Duplicate implementation. Bind current Text Cleanup and Duplicate to the same controller; merge shared catalogs rather than replacing them.
+5. Only after the bounded modernized surfaces are integrated should #112 stability evidence and a coherent Windows human-QA candidate be prepared. Reuse existing G:-scoped assets and avoid repeated full Portable/model downloads.
 
-1. Treat the Text Cleanup visual-to-production slice as repository-side complete but keep #111 Draft / HUMAN UNVERIFIED for later integrated real-use acceptance; do not merge merely because automation is green.
-2. The next bounded UI slice is Settings #110/#115 unless the user changes direction. Preserve the already implemented stable-update semantics and reuse the same established Fluent/action hierarchy rather than redesigning the updater.
-3. Reconcile Duplicate Review #90 against current `main` deliberately because its old branch diverges; do not blindly merge the dirty PR.
+e Review #90 against current `main` deliberately because its old branch diverges; do not blindly merge the dirty PR.
 4. Before any v0.4 release or unified user Portable QA, investigate #112 from the exact existing G:-scoped QA build/log evidence. Reuse existing assets and avoid repeated full Portable/model downloads.
 
 ## Do not repeat
