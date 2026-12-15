@@ -121,6 +121,9 @@ class SettingsPrototype(QWidget):
         self.stack.addWidget(self._performance_page())
         self.stack.addWidget(self._updates_page())
         self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
+        self.nav.currentRowChanged.connect(
+            lambda _index: self.apply_theme(self._theme)
+        )
         root.addWidget(self.stack, 1)
 
     def _page_shell(self, title: str, subtitle: str):
@@ -355,7 +358,8 @@ def main():
         pump(app)
         for index, name in enumerate(names):
             widget.nav.setCurrentRow(index)
-            pump(app)
+            widget.apply_theme(theme)
+            pump(app, 12)
             path = args.out / f"settings_layout_candidate_{theme}_{name}.png"
             assert widget.grab().save(str(path)), path
             print(path)
