@@ -246,7 +246,7 @@ def render_case(out_dir: Path, target_count: int, theme: str = "light"):
     with tempfile.TemporaryDirectory() as td:
         dialog, _backend, _changed = build_dialog(Path(td), target_count)
         if dialog._fluent is not None:
-            dialog.apply_theme(theme)
+            dialog._smoke_theme_controller.set_preference(theme)
         dialog.show()
         app = QApplication.instance()
         pump(app)
