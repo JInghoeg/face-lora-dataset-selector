@@ -1,0 +1,56 @@
+name: Text Cleanup Layout Prototype
+
+on:
+  push:
+    branches:
+      - prototype/v04-text-cleanup-visual-review
+    paths:
+      - "tools/prototypes/text_cleanup_layout_review_v1.py"
+      - ".github/workflows/text-cleanup-layout-prototype.yml"
+  pull_request:
+    paths:
+      - "tools/prototypes/text_cleanup_layout_review_v1.py"
+      - ".github/workflows/text-cleanup-layout-prototype.yml"
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+  QT_QPA_PLATFORM: "offscreen"
+
+jobs:
+  render:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Qt prototype runtime
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --no-cache-dir "PySide6-Essentials>=6.6,<6.9" "Pillow>=10,<12" "numpy>=1.26,<3" "opencv-python-headless>=4.9,<5"
+          python tools/install_ui_dependencies.py
+
+      - name: Download deterministic CJK font
+        shell: pwsh
+        run: |
+          $font = Join-Path $env:RUNNER_TEMP "NotoSansCJKsc-Regular.otf"
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf" -OutFile $font
+          "TEXT_CLEANUP_PROTOTYPE_FONT=$font" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Render visual-only Text Cleanup candidate
+        shell: pwsh
+        run: |
+          python tools/prototypes/text_cleanup_layout_review_v1.py --out text-cleanup-layout-candidate
+
+      - name: Upload Text Cleanup prototype renders
+        uses: actions/upload-artifact@v4
+        with:
+          name: text-cleanup-v04-layout-candidate
+          path: text-cleanup-layout-candidate/*.png
+          if-no-files-found: error
+          retention-days: 14
