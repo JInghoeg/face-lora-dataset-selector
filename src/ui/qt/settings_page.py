@@ -22,7 +22,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ui.qt.modern_theme import ModernThemeController, normalize_theme_preference
+try:
+    from ui.qt.modern_theme import ModernThemeController, normalize_theme_preference
+except ImportError:  # standalone smoke/render harness
+    from modern_theme import ModernThemeController, normalize_theme_preference
 
 
 def _tr(source: str) -> str:
