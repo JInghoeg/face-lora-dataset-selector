@@ -51,12 +51,11 @@ class SettingRow(SimpleCardWidget):
 
         text = QVBoxLayout()
         text.setSpacing(3)
-        title_label = StrongBodyLabel(title)
-        description_label = CaptionLabel(description)
-        description_label.setWordWrap(True)
-        description_label.setStyleSheet("color:#69717d;")
-        text.addWidget(title_label)
-        text.addWidget(description_label)
+        self.title_label = StrongBodyLabel(title)
+        self.description_label = CaptionLabel(description)
+        self.description_label.setWordWrap(True)
+        text.addWidget(self.title_label)
+        text.addWidget(self.description_label)
         row.addLayout(text, 1)
 
         control.setMinimumWidth(190)
@@ -68,9 +67,12 @@ class SettingsPrototype(QWidget):
         super().__init__()
         self.setObjectName("SettingsPrototype")
         self.resize(1180, 760)
-        setTheme(Theme.LIGHT)
+        self._theme = "light"
+        self._theme_rows = []
+        self._theme_captions = []
+        self._theme_cards = []
         self._build()
-        self._style()
+        self.apply_theme("light")
 
     def _build(self):
         root = QHBoxLayout(self)
@@ -78,6 +80,8 @@ class SettingsPrototype(QWidget):
         root.setSpacing(20)
 
         nav_card = SimpleCardWidget()
+        self.nav_card = nav_card
+        self._theme_cards.append(nav_card)
         nav_card.setFixedWidth(220)
         nav = QVBoxLayout(nav_card)
         nav.setContentsMargins(14, 16, 14, 16)
@@ -89,7 +93,8 @@ class SettingsPrototype(QWidget):
 
         version = CaptionLabel("Face LoRA Dataset Selector · v0.4.0")
         version.setWordWrap(True)
-        version.setStyleSheet("color:#7b8490;")
+        self.version_label = version
+        self._theme_captions.append(version)
         nav.addWidget(version)
 
         self.nav = QListWidget()
@@ -105,7 +110,8 @@ class SettingsPrototype(QWidget):
 
         note = CaptionLabel("设置保存在应用配置中，不写入数据集。")
         note.setWordWrap(True)
-        note.setStyleSheet("color:#8a929d;")
+        self.note_label = note
+        self._theme_captions.append(note)
         nav.addWidget(note)
 
         root.addWidget(nav_card)
@@ -129,9 +135,15 @@ class SettingsPrototype(QWidget):
 
         sub = CaptionLabel(subtitle)
         sub.setWordWrap(True)
-        sub.setStyleSheet("color:#727b87;")
+        self._theme_captions.append(sub)
         layout.addWidget(sub)
         return page, layout
+
+    def _setting_row(self, title, description, control):
+        row = self._setting_row(title, description, control)
+        self._theme_rows.append(row)
+        self._theme_cards.append(row)
+        return row
 
     def _general_page(self):
         page, layout = self._page_shell(
@@ -143,7 +155,7 @@ class SettingsPrototype(QWidget):
         theme.addItems(["浅色", "深色"])
         theme.setCurrentText("深色")
         layout.addWidget(
-            SettingRow(
+            self._setting_row(
                 "复核窗口主题",
                 "应用于 Auto Crop、Composite Split、Duplicate Review 等复核窗口；不强制重做主界面主题。",
                 theme,
@@ -154,7 +166,7 @@ class SettingsPrototype(QWidget):
         language.addItems(["简体中文", "English"])
         language.setCurrentText("简体中文")
         layout.addWidget(
-            SettingRow(
+            self._setting_row(
                 "界面语言",
                 "立即同步支持运行时语言切换的界面，并继续使用现有 i18n 基础设施。",
                 language,
@@ -173,7 +185,7 @@ class SettingsPrototype(QWidget):
         device.addItems(["自动", "优先 GPU", "仅 CPU"])
         device.setCurrentText("优先 GPU")
         layout.addWidget(
-            SettingRow(
+            self._setting_row(
                 "推理设备",
                 "自动优先可用 GPU；GPU 路径失败时仍保持 CPU 回退。修改后只影响新建推理会话。",
                 device,
@@ -185,7 +197,7 @@ class SettingsPrototype(QWidget):
         scan.setOnText("开启")
         scan.setChecked(True)
         layout.addWidget(
-            SettingRow(
+            self._setting_row(
                 "后台预扫描",
                 "完成数据集分析后，低优先级预扫描组合图拆分和裁剪候选；关闭不会影响手动复核。",
                 scan,
@@ -193,12 +205,13 @@ class SettingsPrototype(QWidget):
         )
 
         info = SimpleCardWidget()
+        self._theme_cards.append(info)
         box = QVBoxLayout(info)
         box.setContentsMargins(18, 14, 18, 14)
         box.setSpacing(4)
         box.addWidget(StrongBodyLabel("当前运行策略"))
         label = CaptionLabel("优先 GPU · CPU 回退开启 · 后台预扫描开启")
-        label.setStyleSheet("color:#4f6477;")
+        self._theme_captions.append(label)
         box.addWidget(label)
         layout.addWidget(info)
         layout.addStretch(1)
@@ -211,6 +224,7 @@ class SettingsPrototype(QWidget):
         )
 
         status = SimpleCardWidget()
+        self._theme_cards.append(status)
         box = QVBoxLayout(status)
         box.setContentsMargins(18, 16, 18, 16)
         box.setSpacing(8)
@@ -226,7 +240,7 @@ class SettingsPrototype(QWidget):
         box.addLayout(head)
 
         current = CaptionLabel("当前版本  v0.4.0    →    稳定版  v0.4.1")
-        current.setStyleSheet("color:#566575;")
+        self._theme_captions.append(current)
         box.addWidget(current)
 
         delta = BodyLabel("增量更新 · 33.4 MiB")
@@ -237,7 +251,7 @@ class SettingsPrototype(QWidget):
             "没有兼容增量包时只提示，不会静默回退下载完整 Portable；用户数据、模型缓存和设置不参与替换。"
         )
         note.setWordWrap(True)
-        note.setStyleSheet("color:#6d7783;")
+        self._theme_captions.append(note)
         box.addWidget(note)
         layout.addWidget(status)
 
@@ -246,7 +260,7 @@ class SettingsPrototype(QWidget):
         auto.setOnText("开启")
         auto.setChecked(True)
         layout.addWidget(
-            SettingRow(
+            self._setting_row(
                 "自动检查稳定版",
                 "默认仅检查版本元数据，不自动下载。实际下载与安装必须由用户明确点击。",
                 auto,
@@ -254,6 +268,7 @@ class SettingsPrototype(QWidget):
         )
 
         actions = SimpleCardWidget()
+        self._theme_cards.append(actions)
         row = QHBoxLayout(actions)
         row.setContentsMargins(18, 14, 18, 14)
         row.setSpacing(10)
@@ -271,15 +286,43 @@ class SettingsPrototype(QWidget):
         layout.addStretch(1)
         return page
 
-    def _style(self):
-        self.setStyleSheet(
-            "QWidget#SettingsPrototype{background:#f5f7fa;color:#1f2328;}"
-            "QListWidget#SettingsNavigation{background:transparent;border:none;outline:none;padding-top:8px;}"
-            "QListWidget#SettingsNavigation::item{height:44px;border-radius:8px;padding-left:12px;margin:2px 0;color:#323942;}"
-            "QListWidget#SettingsNavigation::item:hover{background:#eef3f8;}"
-            "QListWidget#SettingsNavigation::item:selected{background:#e6f1fb;color:#0f6cbd;font-weight:700;}"
-            "QLabel#VersionBadge{background:#e6f1fb;color:#0f6cbd;border:1px solid #b7d6f0;border-radius:14px;font-weight:700;}"
+    def apply_theme(self, theme):
+        self._theme = "dark" if theme == "dark" else "light"
+        dark = self._theme == "dark"
+        setTheme(Theme.DARK if dark else Theme.LIGHT)
+
+        bg = "#202020" if dark else "#f5f7fa"
+        fg = "#f2f2f2" if dark else "#1f2328"
+        muted = "#b6bdc6" if dark else "#697582"
+        muted_soft = "#9da5af" if dark else "#8a929d"
+        nav_hover = "rgba(255,255,255,18)" if dark else "#eef3f8"
+        nav_selected = "rgba(96,205,255,28)" if dark else "#e6f1fb"
+        nav_selected_fg = "#60cdff" if dark else "#0f6cbd"
+        badge_bg = "rgba(96,205,255,24)" if dark else "#e6f1fb"
+        badge_border = "#3c7187" if dark else "#b7d6f0"
+        badge_fg = "#78d7ff" if dark else "#0f6cbd"
+
+        for caption in self._theme_captions:
+            caption.setStyleSheet(f"color:{muted};")
+        self.note_label.setStyleSheet(f"color:{muted_soft};")
+
+        card_color = __import__("PySide6.QtGui", fromlist=["QColor"]).QColor(
+            255, 255, 255, 13 if dark else 170
         )
+        for card in self._theme_cards:
+            if hasattr(card, "setBackgroundColor"):
+                card.setBackgroundColor(card_color)
+            card.update()
+
+        self.setStyleSheet(
+            f"QWidget#SettingsPrototype{{background:{bg};color:{fg};}}"
+            "QListWidget#SettingsNavigation{background:transparent;border:none;outline:none;padding-top:8px;}"
+            f"QListWidget#SettingsNavigation::item{{height:44px;border-radius:8px;padding-left:12px;margin:2px 0;color:{fg};}}"
+            f"QListWidget#SettingsNavigation::item:hover{{background:{nav_hover};}}"
+            f"QListWidget#SettingsNavigation::item:selected{{background:{nav_selected};color:{nav_selected_fg};font-weight:700;}}"
+            f"QLabel#VersionBadge{{background:{badge_bg};color:{badge_fg};border:1px solid {badge_border};border-radius:14px;font-weight:700;}}"
+        )
+
 
 
 def pump(app, count=8):
@@ -307,12 +350,15 @@ def main():
     pump(app)
 
     names = ["general", "performance", "updates"]
-    for index, name in enumerate(names):
-        widget.nav.setCurrentRow(index)
+    for theme in ("light", "dark"):
+        widget.apply_theme(theme)
         pump(app)
-        path = args.out / f"settings_layout_candidate_{name}.png"
-        assert widget.grab().save(str(path)), path
-        print(path)
+        for index, name in enumerate(names):
+            widget.nav.setCurrentRow(index)
+            pump(app)
+            path = args.out / f"settings_layout_candidate_{theme}_{name}.png"
+            assert widget.grab().save(str(path)), path
+            print(path)
 
     widget.close()
     pump(app)
