@@ -25,7 +25,7 @@ try:
     from application.stable_update import check_stable_release, check_and_prepare, app_version, launch_pending_update
     from core.models import AnalysisFinding, FaceDetection, AISuggestion, ViewSpec, Photo, TextPhoto, view_field_value, photo_matches_filters, derive_eligibility
     from features.ranking import SCALES, YAWS, rank, recommendation_blockers, recommendation_qualified
-    from ui.qt import AutoCropROIWidget, AutoCropReviewDialog, BackgroundEnrichmentWorker, CompositeSplitReviewDialog, DatasetListModel, DatasetListView, DatasetViewRow, DuplicateReviewDialog, ImagePreview, SettingsPage, SubtitleTab, ThumbnailWorker
+    from ui.qt import AutoCropROIWidget, AutoCropReviewDialog, BackgroundEnrichmentWorker, CompositeSplitReviewDialog, DatasetListModel, DatasetListView, DatasetViewRow, DuplicateReviewDialog, ImagePreview, ModernThemeController, SettingsPage, SubtitleTab, ThumbnailWorker
     from ui.i18n import SUPPORTED_LANGUAGES, get_language_manager, initialize_i18n
     from infrastructure.filesystem import IMAGE_EXTENSIONS as EXT
 except ImportError as exc:
@@ -625,34 +625,19 @@ class Window(QMainWindow):
     def changeEvent(self,event):
         if event.type()==QEvent.LanguageChange:self.retranslate_shell()
         super().changeEvent(event)
-    def _effective_review_theme(self, preference):
-        if preference in ('light', 'dark'):
-            return preference
-        app=QApplication.instance()
-        if app is None:
-            return 'light'
-        try:
-            from PySide6.QtGui import QPalette
-            return 'dark' if app.palette().color(QPalette.Window).lightness() < 128 else 'light'
-        except Exception:
-            return 'light'
-
     def apply_review_theme_preference(self, theme):
-        # Do not impose a global Qt skin on the still-legacy main Dataset UI.
-        # These dialog classes already own scoped light/dark Fluent styles.
-        choice=self._effective_review_theme(theme)
-        for dialog_type in (
-            AutoCropReviewDialog, CompositeSplitReviewDialog, DuplicateReviewDialog
-        ):
-            dialog_type._preferred_theme=choice
+        # Compatibility entry point for existing callers/tests. The shared
+        # controller is now the only runtime theme source for modernized UI.
+        if hasattr(self, 'modern_theme'):
+            self.modern_theme.set_preference(theme)
 
     def change_review_theme(self, theme):
         if theme not in ('system','light','dark'):
             return
-        BACKEND.update_app_settings(theme=theme)
-        self.apply_review_theme_preference(theme)
+        if BACKEND.app_settings.theme != theme:
+            BACKEND.update_app_settings(theme=theme)
         self.statusBar().showMessage(
-            self._tr_main('复核窗口外观已保存；下次打开复核窗口时生效'), 5500
+            self._tr_main('新版界面主题已保存并立即同步'), 5500
         )
 
     def change_inference_device(self, device):
@@ -776,11 +761,16 @@ class Window(QMainWindow):
         self.sub=SubtitleTab(BACKEND,APP_DIR,THUMB_CACHE,cancellation_exception=OperationCancelled) if BACKEND.feature_available('text_cleanup') else None
         self.text_cleanup_tab_index=-1
         if self.sub is not None:self.text_cleanup_tab_index=self.tabs.addTab(self.sub,'')
+        self.modern_theme=ModernThemeController(
+            BACKEND.app_settings.theme, self
+        )
+        self.modern_theme.preference_changed.connect(self.change_review_theme)
         self.settings_page=SettingsPage(
             BACKEND.app_settings.stable_auto_check, app_version(APP_DIR),
             inference_device=BACKEND.app_settings.inference_device,
             background_enrichment=BACKEND.app_settings.background_enrichment,
             theme=BACKEND.app_settings.theme,
+            theme_controller=self.modern_theme,
         )
         self.settings_tab_index=self.tabs.addTab(self.settings_page,'')
         self.settings_page.updates.check_requested.connect(
@@ -794,8 +784,6 @@ class Window(QMainWindow):
         )
         self.settings_page.inference_device_changed.connect(self.change_inference_device)
         self.settings_page.background_enrichment_changed.connect(self.change_background_enrichment)
-        self.settings_page.theme_changed.connect(self.change_review_theme)
-        self.apply_review_theme_preference(BACKEND.app_settings.theme)
         l=QVBoxLayout(w)
 
         t=QHBoxLayout()
@@ -1738,6 +1726,7 @@ class Window(QMainWindow):
                 THUMB_CACHE,
                 self,
                 event_logger=runtime_event,
+                theme_controller=self.modern_theme,
             ).exec()
             self.update_auto_crop_button()
             return
@@ -1748,14 +1737,14 @@ class Window(QMainWindow):
         if not todo:
             candidates=BACKEND.auto_crop_review_records(self.records)
             if not candidates:QMessageBox.information(self,self._tr_main('没有候选'),self._tr_main('当前推荐图片没有需要自动裁剪复核的候选。'));return
-            AutoCropReviewDialog(BACKEND,self.records,self.auto_crop_review_changed,THUMB_CACHE,self,event_logger=runtime_event).exec();self.update_auto_crop_button();return
+            AutoCropReviewDialog(BACKEND,self.records,self.auto_crop_review_changed,THUMB_CACHE,self,event_logger=runtime_event,theme_controller=self.modern_theme).exec();self.update_auto_crop_button();return
         self.auto_crop_btn.setEnabled(False);self.composite_btn.setEnabled(False);self.organizer_btn.setEnabled(False);self.export.setEnabled(False);self.begin_cancellable_analysis(self._tr_main('自动裁剪扫描准备中：{todo} 张').format(todo=todo))
         self.auto_crop_thread=QThread(self);self.auto_crop_worker=AutoCropScanWorker(self.records);self.auto_crop_worker.moveToThread(self.auto_crop_thread);self.auto_crop_thread.started.connect(self.auto_crop_worker.run);self.auto_crop_worker.progress.connect(self.auto_crop_progress,Qt.ConnectionType.QueuedConnection);self.auto_crop_worker.finished.connect(self.auto_crop_scan_done,Qt.ConnectionType.QueuedConnection);self.auto_crop_worker.failed.connect(self.auto_crop_scan_failed,Qt.ConnectionType.QueuedConnection);self.auto_crop_worker.cancelled.connect(self.auto_crop_cancelled,Qt.ConnectionType.QueuedConnection);self.auto_crop_worker.finished.connect(self.auto_crop_thread.quit);self.auto_crop_worker.failed.connect(self.auto_crop_thread.quit);self.auto_crop_worker.cancelled.connect(self.auto_crop_thread.quit);self.auto_crop_thread.finished.connect(self.auto_crop_thread_done);self.auto_crop_thread.start(QThread.Priority.LowPriority)
     def auto_crop_scan_done(self,result):
         self.progress.setText(self._tr_main('自动裁剪扫描完成：新扫 {scanned} · 候选 {candidates} · 无需裁 {no_candidate} · 已缓存 {cached}').format(scanned=result.scanned,candidates=result.candidates,no_candidate=result.no_candidate,cached=result.skipped_existing))
         self.finish_operation_ui();self.auto_crop_btn.setEnabled(True);self.composite_btn.setEnabled(True);self.organizer_btn.setEnabled(True);self.export.setEnabled(True);self.update_auto_crop_button();self.save()
         candidates=BACKEND.auto_crop_review_records(self.records)
-        if candidates:AutoCropReviewDialog(BACKEND,self.records,self.auto_crop_review_changed,THUMB_CACHE,self,event_logger=runtime_event).exec();self.update_auto_crop_button()
+        if candidates:AutoCropReviewDialog(BACKEND,self.records,self.auto_crop_review_changed,THUMB_CACHE,self,event_logger=runtime_event,theme_controller=self.modern_theme).exec();self.update_auto_crop_button()
         else:QMessageBox.information(self,self._tr_main('没有候选'),self._tr_main('当前推荐图片没有需要自动裁剪复核的候选。'))
     def auto_crop_scan_failed(self,error):
         self.finish_operation_ui();self.auto_crop_btn.setEnabled(True);self.composite_btn.setEnabled(True);self.organizer_btn.setEnabled(True);self.export.setEnabled(True);self.progress.setText(self._tr_main('自动裁剪扫描失败'));QMessageBox.critical(self,self._tr_main('自动裁剪扫描失败'),error)
@@ -1813,6 +1802,7 @@ class Window(QMainWindow):
             event_logger=runtime_event,
             focus_record=record,
             redetect_current=self.redetect_composite_record,
+            theme_controller=self.modern_theme,
         ).exec()
         self.after_composite_review()
 
@@ -1839,6 +1829,7 @@ class Window(QMainWindow):
                 self,
                 event_logger=runtime_event,
                 redetect_current=self.redetect_composite_record,
+                theme_controller=self.modern_theme,
             ).exec()
             self.after_composite_review()
             return
@@ -1855,6 +1846,7 @@ class Window(QMainWindow):
                 self,
                 event_logger=runtime_event,
                 redetect_current=self.redetect_composite_record,
+                theme_controller=self.modern_theme,
             ).exec();self.after_composite_review();return
         self.composite_btn.setEnabled(False);self.auto_crop_btn.setEnabled(False);self.organizer_btn.setEnabled(False);self.begin_cancellable_analysis(self._tr_main('组合图拆分扫描准备中：{todo} 张待检查').format(todo=todo))
         self.composite_thread=QThread(self);self.composite_worker=CompositeScanWorker(self.records);self.composite_worker.moveToThread(self.composite_thread);self.composite_thread.started.connect(self.composite_worker.run);self.composite_worker.progress.connect(self.composite_progress,Qt.ConnectionType.QueuedConnection);self.composite_worker.finished.connect(self.composite_scan_done,Qt.ConnectionType.QueuedConnection);self.composite_worker.failed.connect(self.composite_scan_failed,Qt.ConnectionType.QueuedConnection);self.composite_worker.cancelled.connect(self.composite_cancelled,Qt.ConnectionType.QueuedConnection);self.composite_worker.finished.connect(self.composite_thread.quit);self.composite_worker.failed.connect(self.composite_thread.quit);self.composite_worker.cancelled.connect(self.composite_thread.quit);self.composite_thread.finished.connect(self.composite_thread_done);self.composite_thread.start(QThread.Priority.LowPriority)
@@ -1869,6 +1861,7 @@ class Window(QMainWindow):
                 self,
                 event_logger=runtime_event,
                 redetect_current=self.redetect_composite_record,
+                theme_controller=self.modern_theme,
             ).exec();self.after_composite_review()
         else:QMessageBox.information(self,self._tr_main('没有候选'),self._tr_main('当前推荐图片中没有检测到需要组合图拆分的图片。'))
     def redetect_composite_record(self,record):
@@ -1941,7 +1934,7 @@ class Window(QMainWindow):
         self.save();self.update_composite_button()
     def open_duplicate_review(self):
         if not self.records:QMessageBox.information(self,self._tr_main('没有数据'),self._tr_main('请先完成图片分析。'));return
-        DuplicateReviewDialog(BACKEND,self.records,self.duplicate_review_changed,self).exec()
+        DuplicateReviewDialog(BACKEND,self.records,self.duplicate_review_changed,self,theme_controller=self.modern_theme).exec()
     def duplicate_review_changed(self,regroup=False):
         if regroup:BACKEND.regroup_duplicates(self.records)
         self.page=0;self.refresh();self.save()
