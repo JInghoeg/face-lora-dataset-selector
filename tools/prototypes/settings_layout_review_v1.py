@@ -140,7 +140,7 @@ class SettingsPrototype(QWidget):
         return page, layout
 
     def _setting_row(self, title, description, control):
-        row = self._setting_row(title, description, control)
+        row = SettingRow(title, description, control)
         self._theme_rows.append(row)
         self._theme_cards.append(row)
         return row
