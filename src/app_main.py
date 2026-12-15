@@ -1934,7 +1934,7 @@ class Window(QMainWindow):
         self.save();self.update_composite_button()
     def open_duplicate_review(self):
         if not self.records:QMessageBox.information(self,self._tr_main('没有数据'),self._tr_main('请先完成图片分析。'));return
-        DuplicateReviewDialog(BACKEND,self.records,self.duplicate_review_changed,self,theme_controller=self.modern_theme).exec()
+        DuplicateReviewDialog(BACKEND,self.records,self.duplicate_review_changed,self).exec()
     def duplicate_review_changed(self,regroup=False):
         if regroup:BACKEND.regroup_duplicates(self.records)
         self.page=0;self.refresh();self.save()
