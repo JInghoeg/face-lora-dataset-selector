@@ -125,25 +125,34 @@ Execution ordering among these directions is intentionally **not inferred here**
 ## Human QA debt
 
 - **v0.3: none.**
-- Issue #72 — src-layout migration interactive startup/resource checkpoint (HUMAN UNVERIFIED; deferred to the next v0.4 checkpoint unless automation exposes a blocker).
-- #80 carry-forward behavior is **HUMAN UNVERIFIED on the v0.4/src-layout build** until the next coherent v0.4 checkpoint. v0.3.1 itself was real-use verified; do not infer that verification automatically covers the newly ported src-layout build.
-- Duplicate Review production PR #90 is **HUMAN UNVERIFIED** despite green automation; the user explicitly deferred that HUMAN PASS while continuing the UI project.
-- Composite Split prototype #91 is HUMAN PASS and closed unmerged as visual reference evidence.
-- Composite Split production PR #93 received explicit production HUMAN PASS and is merged; later integrated v0.4 behavior remains separately HUMAN UNVERIFIED.
-- eDifFIQA-T GPU compatibility: **target RTX core math / bounded model performance REAL-DEVICE PASS (2026-11-07)**, including disclosed single CPU `Gelu` per inference; historical first-check strict CPU-helper rejection was a test policy error. The integrated v0.4 app experience remains **HUMAN UNVERIFIED** until a coherent product checkpoint. No need to rerun this standalone GPU probe.
-- PR #103 background enrichment is HUMAN UNVERIFIED. Non-destructive automated coverage should land first; do not interrupt the user for per-fix QA unless automation exposes ## Next action
+- Issue #72 — src-layout migration interactive startup/resource checkpoint remains HUMAN UNVERIFIED; defer to the coherent v0.4 checkpoint unless automation exposes a blocker.
+- Background enrichment #103 remains HUMAN UNVERIFIED in the integrated v0.4 experience.
+- Composite Split #93 is merged with explicit production HUMAN PASS; do not downgrade that accepted checkpoint.
+- Text Cleanup visual #116 and Settings visual #115 have explicit HUMAN PASS. Their production PRs #111/#110 remain HUMAN UNVERIFIED for later integrated real-use acceptance despite green automation.
+- Duplicate Review accepted visual provenance remains #88/#90. The clean reconciled production implementation is HUMAN UNVERIFIED until its current-main production render/regressions pass and the later integrated checkpoint is reviewed.
+- #112 current v0.4 Portable crash report remains HUMAN UNVERIFIED / unreproduced; if reproduced it blocks release.
+- New v0.4 behavior must keep HUMAN UNVERIFIED debt visible until the coherent checkpoint.
+- Destructive/data-loss/startup/release blockers still require prompt human verification when automation is insufficient.
+- Process/docs-only changes may use HUMAN NOT REQUIRED when they cannot change runtime/user behavior.
 
-1. Build a clean Duplicate Review reconciliation from current `main` using the accepted #90 production widget/tests without replaying its 23 historical commits. Preserve current `main` translations/state and merge only Duplicate-specific additions.
-2. Make Duplicate Review accept the shared modern theme controller by contract/duck typing while retaining its standalone light/dark fallback; no duplicate algorithm, ranking, persistence or schema behavior changes.
-3. Run real production Duplicate renders and Python 3.9/3.12/Portable regressions on the clean recon## Next action
+## Next action
 
 1. Run the reconciled Duplicate production smoke/render workflow on Python 3.9/3.12, including large three-state markers, group auto-advance, fallback startup and shared-theme-contract coverage.
 2. Run current-main architecture/i18n/Portable regressions for the clean reconciliation. Fix only evidence-backed integration issues; do not change duplicate decision semantics.
 3. Once green, supersede the dirty historical #90 implementation path with this clean Draft reconciliation while preserving #88/#90 as design/history evidence; do not merge without explicit approval.
-4. Refresh internal integration #113 with exact #110 Settings/shared-theme source, #111 Text Cleanup production, and the reconciled Duplicate implementation. Bind current Text Cleanup and Duplicate to the same controller and merge shared catalogs rather than replacing them.
+4. Refresh internal integration #113 with exact #110 Settings/shared-theme source, #111 Text Cleanup production and the reconciled Duplicate implementation.
 5. Only after the bounded modernized surfaces are integrated should #112 stability evidence and a coherent Windows human-QA candidate be prepared.
 
-without updating CI/scripts in the same change.
+## Do not repeat
+
+- Do not infer human QA PASS from ambiguous wording or green CI.
+- Do not publish a release without a matching approved release gate and explicit human acceptance.
+- Do not write normal changes directly to `main`.
+- Do not describe temporary pre-merge state as canonical post-merge state.
+- Do not duplicate current state in HANDOFF or permanent workflow docs.
+- Do not hardcode current-release Issue numbers into permanent process documentation.
+- Do not scatter feature implementation/runtime files back into repository root.
+- Do not move path-sensitive files without updating CI/scripts in the same change.
 - Do not let continuity automation point at dead historical branches.
 - Do not declare “nothing remains” after checking only open Issues/PRs; audit governance invariants and closed trackers with deferred/future items.
 - Do not stop for manual QA after every bounded non-destructive fix; accumulate HUMAN UNVERIFIED items to a checkpoint unless risk requires immediate testing.
