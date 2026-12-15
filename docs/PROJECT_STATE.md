@@ -59,10 +59,17 @@ Historical repository note:
 ## In progress
 
 - v0.4 scope is tracked under Issue #60.
+- **2026-11-21 state recovery:** repository reality is newer than the previous Current objective. PR #110 (Settings + stable incremental updater) and PR #111 (Text Cleanup review UX) are active Drafts with green automated coverage; both remain HUMAN UNVERIFIED for visual/product acceptance.
+- Duplicate Review production PR #90 remains Draft / HUMAN UNVERIFIED. Its visual direction was accepted in prototype #88, but the current production render still requires explicit review. The latest production branch also contains the later full-group auto-advance and large three-state image-card selection fix recorded on 2026-11-08.
+- Composite Split production PR #93 is **merged and HUMAN PASS**; prototype #91 remains the accepted visual reference. Do not regress its reduced text-density / ROI interaction language.
+- Issue #112 records a current report of frequent unexpected exits in a deployed v0.4 QA Portable. Exact build/root cause is still unknown; if reproduced it is a release blocker.
+- Draft PR #113 is an **internal integration-development branch only** combining current Settings/Text Cleanup/Duplicate QA work. It is not a user QA handoff, release candidate, visual approval, or evidence that v0.4 is complete.
+- Visual-only PR #115 is the current Settings layout review candidate based on #110; no production `src/` changes and HUMAN UNVERIFIED.
+- Visual-only PR #116 is the current Text Cleanup layout review candidate based on #111; no production `src/` changes and HUMAN UNVERIFIED.
 - Composite Split production PR #93 received explicit HUMAN PASS and was merged to `main` at `472cbb1b81c549ac6fa04d987bd9a2d1f564b386`.
 - Incorrect Dataset Review v2 prototype PR #94 was closed unmerged and is non-canonical; production `src/` was not changed by it.
 - Duplicate Review production PR #90 remains Draft / HUMAN UNVERIFIED and intentionally unmerged until the user explicitly returns to that checkpoint.
-- Draft PR #74 remains frozen/non-canonical unless the user explicitly adopts that Text Cleanup implementation.
+- Draft PR #74 is historical/non-canonical and is superseded for current Text Cleanup UX work by Draft PR #111; do not revive #74 as the active implementation.
 - Draft PR #97 (Windows ML / NvTensorRtRtx research) is closed unmerged. Target-workstation evidence confirmed NVIDIA catalog discovery on Windows build 26200, but Python framework-dependent deployment plus system-managed EP acquisition was too fragile for the current true-Portable goal.
 - Issue #55 remains the optional acceleration research tracker. Its original RTX 5080 DirectML hang was isolated to the legacy eDifFIQA-T export and **resolved** by the SHA-pinned official re-export in PR #106; other model acceleration research and full-workflow throughput are separate, non-blocking topics.
 - The self-contained CPU-vs-DirectML target-performance checkpoint from PR #99/#100/#101 is retained as research tooling, but its diagnostics are now known to be insufficient for root cause: it emitted “provider setup finished” before creating any DirectML session, and it did not distinguish session creation from first Run for individual models.
@@ -83,10 +90,16 @@ Historical repository note:
 
 ## Current objective
 
-1. Deliver the user's explicitly requested **independent, usable v0.4 QA Portable now**, focused on the already-merged Composite Split Review with manual ROI controls, for the current Luna LoRA dataset workflow.
-2. Reuse the successful, exact-source GitHub Actions Portable rather than rebuilding core product functionality; make download, verification, isolated G: deployment, EXE self-test and GUI start a single PowerShell invocation.
-3. Never overwrite v0.3.1, other QA workspaces, the selected dataset or the original screenshots during deployment; downloads, expansion, temporary/cache/log files remain under `G:\\FaceLoRA-Luna-v04-QA`.
-4. Treat this as **HUMAN UNVERIFIED / not an official release** until the user confirms the standalone UI behavior. Keep the backlog and existing v0.4 HUMAN UNVERIFIED debt separate.
+**2026-12-16 active phase: cleanly reconcile the accepted Duplicate Review production UI onto current `main`, without replaying the diverged historical #90 branch. v0.4 is not complete and no user Portable QA is requested yet.**
+
+1. Keep the accepted small-module UI sequence from #75. Do **not** restart the rejected broad Dataset Review shell redesign (#83/#84, reverted by #87).
+2. Composite Split #93 remains merged/HUMAN PASS; Text Cleanup visual #116 and Settings visual #115 have explicit HUMAN PASS, while their production implementations remain Draft / HUMAN UNVERIFIED for later integrated real-use acceptance.
+3. Settings #110 at exact head `c0b1230c5f1906b7e8347a61e2cbd106d81ac198` is repository-side complete with 17 exact-head SUCCESS and zero failures. Its `ModernThemeController` defines the single persisted `system/light/dark` contract for modernized surfaces.
+4. Historical Duplicate production #90 contains the accepted layout and later auto-advance / large three-state-card fixes, but its branch diverges from `main` (ahead 23 / behind 14). Do not rebase those 23 commits blindly.
+5. This clean reconciliation branch starts from current `main` and carries only the bounded Duplicate production widget, production smoke/workflow, Duplicate translation context and canonical-state provenance. Duplicate algorithms, ranking, persistence, cache and schema semantics remain untouched.
+6. The reconciled Duplicate widget accepts the shared modern-theme controller by contract/duck typing when integrated, while retaining its standalone light/dark fallback on `main`.
+7. Internal integration #113 remains at its previous green exact checkpoint `0179255be5a334ebc0a8b2b109bc19e3652765f5`; refresh it only after this Duplicate reconciliation passes its own production renders/regressions.
+8. #112 remains an unresolved v0.4 Portable crash report and a release blocker if reproduced.
 
 ## Accepted future directions
 
@@ -112,23 +125,23 @@ Execution ordering among these directions is intentionally **not inferred here**
 ## Human QA debt
 
 - **v0.3: none.**
-- Issue #72 — src-layout migration interactive startup/resource checkpoint (HUMAN UNVERIFIED; deferred to the next v0.4 checkpoint unless automation exposes a blocker).
-- #80 carry-forward behavior is **HUMAN UNVERIFIED on the v0.4/src-layout build** until the next coherent v0.4 checkpoint. v0.3.1 itself was real-use verified; do not infer that verification automatically covers the newly ported src-layout build.
-- Duplicate Review production PR #90 is **HUMAN UNVERIFIED** despite green automation; the user explicitly deferred that HUMAN PASS while continuing the UI project.
-- Composite Split prototype #91 is HUMAN PASS and closed unmerged as visual reference evidence.
-- Composite Split production PR #93 is HUMAN UNVERIFIED until the production checkpoint is explicitly accepted.
-- eDifFIQA-T GPU compatibility: **target RTX core math / bounded model performance REAL-DEVICE PASS (2026-11-07)**, including disclosed single CPU `Gelu` per inference; historical first-check strict CPU-helper rejection was a test policy error. The integrated v0.4 app experience remains **HUMAN UNVERIFIED** until a coherent product checkpoint. No need to rerun this standalone GPU probe.
-- PR #103 background enrichment is HUMAN UNVERIFIED. Non-destructive automated coverage should land first; do not interrupt the user for per-fix QA unless automation exposes a blocker.
-- New v0.4 behavior must track HUMAN UNVERIFIED items in GitHub until a checkpoint.
+- Issue #72 — src-layout migration interactive startup/resource checkpoint remains HUMAN UNVERIFIED; defer to the coherent v0.4 checkpoint unless automation exposes a blocker.
+- Background enrichment #103 remains HUMAN UNVERIFIED in the integrated v0.4 experience.
+- Composite Split #93 is merged with explicit production HUMAN PASS; do not downgrade that accepted checkpoint.
+- Text Cleanup visual #116 and Settings visual #115 have explicit HUMAN PASS. Their production PRs #111/#110 remain HUMAN UNVERIFIED for later integrated real-use acceptance despite green automation.
+- Duplicate Review accepted visual provenance remains #88/#90. The clean reconciled production implementation is HUMAN UNVERIFIED until its current-main production render/regressions pass and the later integrated checkpoint is reviewed.
+- #112 current v0.4 Portable crash report remains HUMAN UNVERIFIED / unreproduced; if reproduced it blocks release.
+- New v0.4 behavior must keep HUMAN UNVERIFIED debt visible until the coherent checkpoint.
 - Destructive/data-loss/startup/release blockers still require prompt human verification when automation is insufficient.
 - Process/docs-only changes may use HUMAN NOT REQUIRED when they cannot change runtime/user behavior.
 
 ## Next action
 
-1. Finish `tools/qa-luna-composite.ps1` with an immutable Actions artifact, G:-scoped staging and source/runtime safety; use existing QA Portable manifest/overlay reuse where safe, copied rather than moved.
-2. Pass Windows CI's *actual* Portable build, packaged EXE self-test, full ZIP SHA verification, offline isolated install, and cached idempotent rerun; no extra models or large download requested from the user.
-3. Provide exactly one copy-paste PowerShell invocation that installs and launches at `G:\\FaceLoRA-Luna-v04-QA\\app`; preserve old v0.3.1. State that clicking Accept in Composite Split archives the original composite under `_CompositeSplit_Originals` (not an in-place pixel overwrite).
-4. Record user-facing result and any errors as an explicit HUMAN QA checkpoint, then return to the user's selected v0.4 feature workflow.
+1. Run the reconciled Duplicate production smoke/render workflow on Python 3.9/3.12, including large three-state markers, group auto-advance, fallback startup and shared-theme-contract coverage.
+2. Run current-main architecture/i18n/Portable regressions for the clean reconciliation. Fix only evidence-backed integration issues; do not change duplicate decision semantics.
+3. Once green, supersede the dirty historical #90 implementation path with this clean Draft reconciliation while preserving #88/#90 as design/history evidence; do not merge without explicit approval.
+4. Refresh internal integration #113 with exact #110 Settings/shared-theme source, #111 Text Cleanup production and the reconciled Duplicate implementation.
+5. Only after the bounded modernized surfaces are integrated should #112 stability evidence and a coherent Windows human-QA candidate be prepared.
 
 ## Do not repeat
 
@@ -160,7 +173,7 @@ Current:
 - #72 — HUMAN UNVERIFIED src-layout migration interactive checkpoint
 
 Non-canonical existing work:
-- Draft PR #74 — unauthorized Text Cleanup navigation/sorting implementation; frozen pending explicit user decision
+- Draft PR #74 — historical Text Cleanup implementation; superseded by current Draft #111, do not revive as active work
 
 Accepted visual reference / pending production QA:
 - Draft PR #88 — Duplicate Review visual prototype/reference evidence
