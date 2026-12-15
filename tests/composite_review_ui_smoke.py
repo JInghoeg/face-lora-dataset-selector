@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from ui.qt.composite_split_review import CompositeSplitReviewDialog
+from ui.qt.modern_theme import ModernThemeController
 
 
 @dataclass
@@ -142,6 +143,7 @@ def build_dialog(root: Path):
             manual=True,
         )
 
+    theme = ModernThemeController("light")
     dialog = CompositeSplitReviewDialog(
         backend,
         rs,
@@ -150,7 +152,9 @@ def build_dialog(root: Path):
         root / "thumbs",
         focus_record=rs[1],
         redetect_current=redetect,
+        theme_controller=theme,
     )
+    dialog._smoke_theme_controller = theme
     return dialog, rs, changed, materialized
 
 
@@ -162,6 +166,14 @@ def assert_core_interactions():
         pump(app)
 
         assert dialog.current == 1
+        assert dialog._smoke_theme_controller.preference == "light"
+        dialog.toggle_theme()
+        pump(app)
+        assert dialog._smoke_theme_controller.preference == "dark"
+        assert dialog._preferred_theme == "dark"
+        dialog._smoke_theme_controller.set_preference("light")
+        pump(app)
+        assert dialog._preferred_theme == "light"
         assert dialog.redetect_button.isVisible()
         assert dialog.reset_button.isVisible() and dialog.reset_button.isEnabled()
         assert dialog.delete_button.isVisible() and dialog.delete_button.isEnabled()

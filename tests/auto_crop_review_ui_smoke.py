@@ -25,6 +25,7 @@ from PySide6.QtWidgets import QApplication, QListView
 import app
 from core.models import Photo
 from features.auto_crop.service import AutoCropProposal, FEATURE_KEY, PROPOSAL_VERSION
+from ui.qt.modern_theme import ModernThemeController
 
 
 def make_image(path: Path, seed: int):
@@ -245,11 +246,13 @@ def main():
         cache = root / "thumbs"
         changed = []
 
+        theme = ModernThemeController("light")
         dialog = app.AutoCropReviewDialog(
             app.BACKEND,
             records,
             lambda: changed.append(True),
             cache,
+            theme_controller=theme,
         )
         dialog.show()
         qapp.processEvents()
@@ -315,6 +318,8 @@ def main():
         # backgrounds animate for ~120 ms, so capture only after the transition.
         dialog.toggle_theme()
         qapp.processEvents()
+        assert theme.preference == "dark"
+        assert theme.resolved == "dark"
         time.sleep(0.22)
         qapp.processEvents()
         assert dialog._preferred_theme == "dark"
