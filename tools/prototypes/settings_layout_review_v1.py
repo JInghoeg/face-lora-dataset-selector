@@ -13,6 +13,7 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import Qt, QSize
+from PySide6.QtTest import QTest
 from PySide6.QtGui import QFont, QFontDatabase
 from PySide6.QtWidgets import (
     QApplication,
@@ -356,9 +357,15 @@ def main():
     for theme in ("light", "dark"):
         widget.apply_theme(theme)
         pump(app)
+        # QFluentWidgets card backgrounds animate between themes. Let the
+        # transition finish before taking visual evidence; processEvents()
+        # alone advances the queue but not enough wall-clock time.
+        QTest.qWait(260)
+        pump(app)
         for index, name in enumerate(names):
             widget.nav.setCurrentRow(index)
             widget.apply_theme(theme)
+            QTest.qWait(120)
             pump(app, 12)
             path = args.out / f"settings_layout_candidate_{theme}_{name}.png"
             assert widget.grab().save(str(path)), path
