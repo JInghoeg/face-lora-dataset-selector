@@ -28,3 +28,8 @@ One persisted `AppSettings.theme = system | light | dark` preference drives Sett
 - No original source-image mutation, repeated full Portable/model downloads, or overwrite of v0.3.1.
 - Stable updates remain delta-only; no silent full-Portable fallback.
 - Text Cleanup existing-box editing, broader Dataset Review modernization and analysis-quality research remain later scopes.
+
+
+## Visual artifact review
+
+The first integrated Text Cleanup dark render exposed three contrast regressions that automation alone did not classify as failures: the page title, current-region item text and unselected Filmstrip filenames rendered dark-on-dark. Integration-only commit `1ab7f04` corrected those scoped presentation colors without changing Text Cleanup behavior. The regenerated dark real-Qt artifact was manually inspected and confirms normal light text contrast while preserving the accepted layout. Duplicate Review dark render was also manually inspected and showed no corresponding contrast regression.
