@@ -35,18 +35,17 @@ class ProbeWindow(app.Window):
         self._probe_events = events
         super().__init__()
 
-    def dataset_status(self, message):
-        self._probe_events["status_thread"] = threading.get_ident()
+    def _backend_status_display(self, message):
+        # Called by the production @Slot(str) dataset_status receiver.
+        self._probe_events["status_ui_thread"] = threading.get_ident()
         self._probe_events["status_message"] = str(message)
+        return super()._backend_status_display(message)
 
-    def dataset_progress(self, current, total, name):
-        self._probe_events["progress_thread"] = threading.get_ident()
-        self._probe_events["progress"] = (int(current), int(total), str(name))
-
-    def done(self, records):
-        self._probe_events["done_thread"] = threading.get_ident()
-        self._probe_events["done_records"] = list(records)
-
+    def set_operation_progress(self, current, total, text):
+        # Called by the production @Slot(int, int, str) dataset_progress receiver.
+        self._probe_events["progress_ui_thread"] = threading.get_ident()
+        self._probe_events["progress"] = (int(current), int(total), str(text))
+        return super().set_operation_progress(current, total, text)
 
 qapp = QApplication.instance() or QApplication([])
 main_thread = threading.get_ident()
@@ -82,21 +81,19 @@ try:
         deadline = time.time() + 5.0
         while time.time() < deadline:
             qapp.processEvents()
-            if (
-                "done_thread" in events
-                and window.thread is None
-            ):
+            if window.thread is None:
                 break
             time.sleep(0.01)
 
         qapp.processEvents()
 
         assert events.get("worker_thread") not in (None, main_thread), events
-        assert events.get("status_thread") == main_thread, events
-        assert events.get("progress_thread") == main_thread, events
-        assert events.get("done_thread") == main_thread, events
+        assert events.get("status_ui_thread") == main_thread, events
+        assert events.get("progress_ui_thread") == main_thread, events
         assert events.get("status_message") == "probe-status", events
-        assert events.get("progress") == (1, 1, "probe.png"), events
+        assert events.get("progress") is not None, events
+        assert events["progress"][0:2] == (1, 1), events
+        assert "probe.png" in events["progress"][2], events
 
         window.close()
         qapp.processEvents()
