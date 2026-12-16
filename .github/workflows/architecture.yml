@@ -13,6 +13,7 @@ on:
       - "tests/duplicate_backend_smoke.py"
       - "tests/v031_carryforward_contract.py"
       - "tests/settings_inference_runtime_smoke.py"
+      - "tests/historical_dataset_progress_thread_smoke.py"
       - "packaging/portable.spec"
       - "tools/build_portable.ps1"
       - ".importlinter"
@@ -33,6 +34,7 @@ on:
       - "src/app_main.py"
       - "tests/duplicate_backend_smoke.py"
       - "tests/settings_inference_runtime_smoke.py"
+      - "tests/historical_dataset_progress_thread_smoke.py"
       - ".importlinter"
       - "requirements/dev.txt"
       - ".github/workflows/architecture.yml"
@@ -89,3 +91,8 @@ jobs:
         shell: pwsh
         run: |
           python tests/settings_inference_runtime_smoke.py
+
+      - name: Historical dataset progress GUI-thread smoke
+        shell: pwsh
+        run: |
+          python tests/historical_dataset_progress_thread_smoke.py
