@@ -83,16 +83,17 @@ Historical repository note:
 
 ## Current objective
 
-**2026-12-14 active checkpoint: refresh the internal v0.4 integration branch with the visually accepted, fully automated Text Cleanup production implementation. This is not v0.4 completion, a release candidate, or a request for user Portable QA.**
+**2026-12-16 active checkpoint: refresh internal integration #113 to exact accepted Settings, Text Cleanup and clean Duplicate Review implementations, with one shared modern light/dark runtime contract. This is not v0.4 completion, a release candidate, or immediate user Portable QA.**
 
-1. The integration branch still preserves #110 Settings/stable delta-update semantics and #109/#90 Duplicate Review integration. Shared catalogs must be merged, never replaced by one feature branch.
-2. Text Cleanup #111 visual prototype #116 received explicit user visual acceptance. The verified production source at `483064ad` is now synced here: image-first current-image workspace, compact inspector, bottom Filmstrip queue, shared Auto Crop / Composite action hierarchy, manual-draw enabled state and progressive threshold disclosure.
-3. No Text Cleanup OCR/model/repair/persistence/source-data semantics changed. Its standalone exact-head checks passed Py3.9/3.12, i18n live switch + packaged catalog, architecture, Composite regression, Windows Portable and real Qt production render.
-4. Re-run combined integration CI after this sync. Fix integration-only conflicts here; do not rewrite #111 or #110 merely to make the aggregate pass.
-5. #112 remains a high-priority unknown-build crash report and a release blocker if reproduced. Do not infer a root cause from older v0.3 incidents.
-6. No original image, stable v0.3.1 install, cache, model or settings data may be overwritten. Avoid repeat full-Package/model downloads.
+1. Settings #110 exact head `c0b1230c5f1906b7e8347a61e2cbd106d81ac198` is repository-side complete with 17 exact-head SUCCESS checks and supplies the single persisted `system/light/dark` controller.
+2. Text Cleanup #111 exact head `483064ad48fb7e4c7ec2c82c102c208e2ed80335` remains the accepted #116 production implementation. Integration adds only shared-theme/dark presentation; OCR/model/repair/persistence/source-data semantics do not change.
+3. Duplicate Review comes from clean reconciliation #117 exact head `8c903d0591e035828ba6e6d8febf476b042bf86d`; its current-main production/i18n/architecture/Windows Portable checks are green. Do not replay diverged #90 history.
+4. Settings, Auto Crop, Composite Split, Duplicate Review and Text Cleanup receive the same `ModernThemeController`. Legacy Dataset Review stays outside this styling slice.
+5. Re-run combined #113 CI and fix only integration-specific failures here; keep source feature branches separate Drafts.
+6. #112 remains unresolved and release-blocking if reproduced. Use existing G:-scoped logs/dumps and exact-build evidence before proposing a fix.
+7. Do not overwrite or unnecessarily redownload original images, v0.3.1, cache, reusable models or settings.
 
-**v0.4 scope remains open:** #60 still contains broader Text Cleanup quality/existing-box editing, Dataset Review modernization, Source Organizer consistency, dataset-level recommendation explainability/coverage and other explicitly tracked work. This branch remains internal integration development only.
+**v0.4 scope remains open:** #60 still contains remaining Text Cleanup quality/existing-box editing, Dataset Review modernization, Source Organizer consistency, dataset-level recommendation explainability/coverage and other tracked work.
 
 ## Accepted future directions
 
@@ -118,12 +119,14 @@ Execution ordering among these directions is intentionally **not inferred here**
 
 ## Human QA debt
 
+- Text Cleanup visual #116 and Settings visual #115 have explicit visual HUMAN PASS; their production behavior in refreshed #113 remains HUMAN UNVERIFIED until coherent Windows acceptance.
+
 - **Stable update in v0.4 (2026-11-08):** software-integrated release checking, automatic incremental download and on-exit installer require Windows CI and eventual real user acceptance. Current v0.3.1 is not retroactively self-updating; QA script-only update does not count as this product feature. HUMAN UNVERIFIED.
 
 - **v0.3: none.**
 - Issue #72 — src-layout migration interactive startup/resource checkpoint (HUMAN UNVERIFIED; deferred to the next v0.4 checkpoint unless automation exposes a blocker).
 - #80 carry-forward behavior is **HUMAN UNVERIFIED on the v0.4/src-layout build** until the next coherent v0.4 checkpoint. v0.3.1 itself was real-use verified; do not infer that verification automatically covers the newly ported src-layout build.
-- Duplicate Review production PR #90 is **HUMAN UNVERIFIED** despite green automation; the user explicitly deferred that HUMAN PASS while continuing the UI project.
+- Duplicate Review design provenance remains #88/#90; clean production reconciliation #117 is automation-green but remains HUMAN UNVERIFIED in the integrated product until coherent Windows acceptance.
 - Composite Split prototype #91 is HUMAN PASS and closed unmerged as visual reference evidence.
 - Composite Split production PR #93 received production HUMAN PASS and is merged; later aggregate v0.4 behavior remains separately HUMAN UNVERIFIED.
 - eDifFIQA-T GPU compatibility: **target RTX core math / bounded model performance REAL-DEVICE PASS (2026-11-07)**, including disclosed single CPU `Gelu` per inference; historical first-check strict CPU-helper rejection was a test policy error. The integrated v0.4 app experience remains **HUMAN UNVERIFIED** until a coherent product checkpoint. No need to rerun this standalone GPU probe.
@@ -134,10 +137,10 @@ Execution ordering among these directions is intentionally **not inferred here**
 
 ## Next action
 
-1. Finish all PR #113 Windows CI checks; fix real integrated failures on the Draft integration branch, not by overwriting previously accepted feature implementations. Preserve source state and i18n catalogs.
-2. Audit the bundled DirectML QA ZIP and user-state migration against the CURRENT #113 commit. Build the optional delta only from the successful same-commit QA artifact, never from stale prior targets.
-3. Inspect existing G:-scoped QA runtime logs and Windows failure evidence for #112 before attributing the crash; real-machine stability remains a release blocker if reproducible. Do not ask for unnecessary repeat model downloads.
-4. Batch real human verification of the integrated UI later, keeping individual feature branches Draft and HUMAN UNVERIFIED; then continue the remaining bounded #59/#60/#75 product scope.
+1. Complete exact-head #113 integration workflows after the #110/#111/#117 refresh, including Text Cleanup light+dark real-Qt renders and shared-theme smoke coverage.
+2. Repair only aggregate integration failures; do not rewrite accepted feature implementations or merge them into `main`.
+3. Then advance #112 evidence triage against the exact refreshed integrated build and existing G:-scoped logs/Windows crash records; avoid speculative fixes and repeated downloads.
+4. Once repository-side stability is green, prepare one coherent non-destructive Windows human-QA checkpoint instead of repeated separate installers.
 
 ## Do not repeat
 

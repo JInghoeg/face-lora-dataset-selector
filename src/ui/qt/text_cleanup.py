@@ -171,6 +171,7 @@ class SubtitleTab(QWidget):
         app_dir,
         thumbnail_cache,
         cancellation_exception=None,
+        theme_controller=None,
     ):
         super().__init__()
         self.backend = backend
@@ -190,10 +191,14 @@ class SubtitleTab(QWidget):
         self.thumb_token = 0
         self.item_by_record = {}
         self._fluent = _load_fluent()
+        self.theme_controller = theme_controller
         self.save_timer = QTimer(self)
         self.save_timer.setSingleShot(True)
         self.save_timer.timeout.connect(self.save)
         self.ui()
+        if self.theme_controller is not None:
+            self.theme_controller.resolved_changed.connect(self.apply_theme)
+            self.apply_theme(self.theme_controller.resolved)
         self.restore()
 
     @staticmethod
@@ -623,22 +628,41 @@ class SubtitleTab(QWidget):
         self.retranslate()
 
     def apply_visual_style(self):
+        resolved = self.theme_controller.resolved if self.theme_controller is not None else "light"
+        self.apply_theme(resolved)
+
+    def apply_theme(self, resolved):
+        dark = resolved == "dark"
+        bg = "#202020" if dark else "#f5f7fa"
+        fg = "#f2f2f2" if dark else "#1f2328"
+        muted = "#b6bdc6" if dark else "#697582"
+        muted_strong = "#c8d0da" if dark else "#526575"
+        region_bg = "#2a2a2a" if dark else "#ffffff"
+        border = "#454545" if dark else "#dfe5eb"
+        selected_bg = "rgba(96,205,255,32)" if dark else "#e8f2fb"
+        selected_fg = "#60cdff" if dark else "#0f6cbd"
+        hover_bg = "#30343a" if dark else "#fbfdff"
+        hover_border = "#5a9bc7" if dark else "#9fc6e8"
+        item_border = "#454b52" if dark else "#e0e5ea"
+        handle = "rgba(255,255,255,0.08)" if dark else "rgba(0,0,0,0.04)"
+        manual_green = "#63d6a0" if dark else "#18794e"
+        manual_bg = "#166b47" if dark else "#1f7a4e"
+        for label in (self.subtitle_label, self.legend, self.filter_summary):
+            label.setStyleSheet(f"color:{muted};")
+        for label in (self.summary, self.input, self.output_label, self.current_state):
+            label.setStyleSheet(f"color:{muted_strong};")
+        self.manual_state.setStyleSheet(f"color:{manual_green};font-weight:700;")
         self.setStyleSheet(
-            "QWidget#TextCleanupTab { background:#f5f7fa; color:#1f2328; }"
-            "QSplitter#TextCleanupWork::handle { background:rgba(0,0,0,0.04); }"
-            "QListWidget#TextCleanupRegions { background:#ffffff; border:1px solid #dfe5eb;"
-            " border-radius:8px; padding:4px; outline:none; }"
-            "QListWidget#TextCleanupRegions::item { min-height:34px; padding:4px 6px;"
-            " border-radius:6px; }"
-            "QListWidget#TextCleanupRegions::item:selected { background:#e8f2fb; color:#0f6cbd; }"
+            f"QWidget#TextCleanupTab {{ background:{bg}; color:{fg}; }}"
+            f"QSplitter#TextCleanupWork::handle {{ background:{handle}; }}"
+            f"QListWidget#TextCleanupRegions {{ background:{region_bg}; border:1px solid {border}; border-radius:8px; padding:4px; outline:none; }}"
+            "QListWidget#TextCleanupRegions::item { min-height:34px; padding:4px 6px; border-radius:6px; }"
+            f"QListWidget#TextCleanupRegions::item:selected {{ background:{selected_bg}; color:{selected_fg}; }}"
             "QListWidget#TextCleanupFilmstrip { background:transparent; border:none; outline:none; }"
-            "QListWidget#TextCleanupFilmstrip::item { border:1px solid #e0e5ea; border-radius:8px;"
-            " padding:5px; margin:2px; background:#ffffff; }"
-            "QListWidget#TextCleanupFilmstrip::item:hover { border:1px solid #9fc6e8; background:#fbfdff; }"
-            "QListWidget#TextCleanupFilmstrip::item:selected { border:2px solid #55a3dc;"
-            " background:#e8f2fb; color:#0f6cbd; font-weight:700; }"
-            "QPushButton#TextCleanupManualDraw:checked { background:#1f7a4e; color:white;"
-            " border:2px solid #38b877; font-weight:700; }"
+            f"QListWidget#TextCleanupFilmstrip::item {{ border:1px solid {item_border}; border-radius:8px; padding:5px; margin:2px; background:{region_bg}; }}"
+            f"QListWidget#TextCleanupFilmstrip::item:hover {{ border:1px solid {hover_border}; background:{hover_bg}; }}"
+            f"QListWidget#TextCleanupFilmstrip::item:selected {{ border:2px solid {selected_fg}; background:{selected_bg}; color:{selected_fg}; font-weight:700; }}"
+            f"QPushButton#TextCleanupManualDraw:checked {{ background:{manual_bg}; color:white; border:2px solid #38b877; font-weight:700; }}"
             "QPushButton[primaryAction='true'] { background:#0f6cbd; color:white; font-weight:600; }"
             "QPushButton[weakAction='true'] { border:0; background:transparent; }"
         )

@@ -232,7 +232,14 @@ class DuplicateCompareGrid(QListWidget):
 class DuplicateReviewDialog(QDialog):
     _preferred_theme = "light"
 
-    def __init__(self, backend, records, on_changed, parent=None):
+    def __init__(
+        self,
+        backend,
+        records,
+        on_changed,
+        parent=None,
+        theme_controller=None,
+    ):
         super().__init__(parent)
         self.backend = backend
         self.records = records
@@ -250,9 +257,17 @@ class DuplicateReviewDialog(QDialog):
         self._last_clicked_at = 0.0
 
         self._fluent = _load_fluent()
+        self._theme_controller = theme_controller
         self._initial_global_dark = (
             bool(self._fluent["isDarkTheme"]()) if self._fluent else False
         )
+        self._preferred_theme = (
+            theme_controller.resolved
+            if theme_controller is not None
+            else type(self)._preferred_theme
+        )
+        if theme_controller is not None:
+            theme_controller.resolved_changed.connect(self.apply_theme)
         if self._fluent:
             self.setWindowFlag(Qt.FramelessWindowHint, True)
             self._fluent["setTheme"](
@@ -649,6 +664,9 @@ class DuplicateReviewDialog(QDialog):
     def toggle_theme(self):
         if not self._fluent:
             return
+        if self._theme_controller is not None:
+            self._theme_controller.toggle()
+            return
         new_theme = "dark" if self._preferred_theme != "dark" else "light"
         type(self)._preferred_theme = new_theme
         self.apply_theme(new_theme)
@@ -680,8 +698,10 @@ class DuplicateReviewDialog(QDialog):
     def apply_theme(self, theme):
         if not self._fluent:
             return
-        dark = theme == "dark"
-        type(self)._preferred_theme = theme
+        self._preferred_theme = "dark" if theme == "dark" else "light"
+        dark = self._preferred_theme == "dark"
+        if self._theme_controller is None:
+            type(self)._preferred_theme = self._preferred_theme
         self._fluent["setTheme"](
             self._fluent["Theme"].DARK if dark else self._fluent["Theme"].LIGHT
         )
@@ -1067,7 +1087,7 @@ class DuplicateReviewDialog(QDialog):
         if self._cleaned:
             return
         self._cleaned = True
-        if self._fluent:
+        if self._fluent and self._theme_controller is None:
             self._fluent["setTheme"](
                 self._fluent["Theme"].DARK
                 if self._initial_global_dark

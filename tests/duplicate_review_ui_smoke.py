@@ -14,7 +14,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PIL import Image, ImageDraw
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QObject, QPoint, Qt, Signal
 from PySide6.QtGui import QFont, QFontDatabase
 from PySide6.QtWidgets import QApplication
 
@@ -45,6 +45,28 @@ class FakeRecord:
     eligibility: str = "PASS"
     duplicate_ignore: bool = False
     manual_status: Optional[str] = None
+
+
+class FakeThemeController(QObject):
+    resolved_changed = Signal(str)
+
+    def __init__(self, resolved="light"):
+        super().__init__()
+        self.preference = resolved
+        self.resolved = resolved
+
+    def set_preference(self, value):
+        self.preference = value
+        resolved = value if value in ("light", "dark") else "light"
+        if resolved != self.resolved:
+            self.resolved = resolved
+            self.resolved_changed.emit(resolved)
+        return self.resolved
+
+    def toggle(self):
+        return self.set_preference(
+            "light" if self.resolved == "dark" else "dark"
+        )
 
 
 class FakeBackend:
@@ -209,11 +231,14 @@ def build_dialog(root: Path, target_count: int):
     backend = FakeBackend(reviewed={1, 2})
     records = make_records(root, target_count)
     changed = []
+    theme = FakeThemeController("light")
     dialog = DuplicateReviewDialog(
         backend,
         records,
         lambda regroup: changed.append(regroup),
+        theme_controller=theme,
     )
+    dialog._smoke_theme_controller = theme
     return dialog, backend, changed
 
 
@@ -221,7 +246,7 @@ def render_case(out_dir: Path, target_count: int, theme: str = "light"):
     with tempfile.TemporaryDirectory() as td:
         dialog, _backend, _changed = build_dialog(Path(td), target_count)
         if dialog._fluent is not None:
-            dialog.apply_theme(theme)
+            dialog._smoke_theme_controller.set_preference(theme)
         dialog.show()
         app = QApplication.instance()
         pump(app)
@@ -232,6 +257,23 @@ def render_case(out_dir: Path, target_count: int, theme: str = "light"):
         pump(app)
 
         assert dialog._fluent is not None
+        assert dialog._smoke_theme_controller.resolved == theme
+        dialog._smoke_theme_controller.set_preference(theme)
+        pump(app)
+        assert dialog._preferred_theme == theme
+
+        # The header quick toggle must write through the shared theme contract,
+        # then Settings can observe the same preference in the integrated app.
+        before = dialog._smoke_theme_controller.resolved
+        dialog.toggle_theme()
+        pump(app)
+        expected = "dark" if before == "light" else "light"
+        assert dialog._smoke_theme_controller.preference == expected
+        assert dialog._preferred_theme == expected
+        dialog._smoke_theme_controller.set_preference(theme)
+        pump(app)
+        assert dialog._preferred_theme == theme
+
         assert dialog.top_close_button is not None
         assert dialog.close_button is not None
         assert dialog.main_splitter is not None

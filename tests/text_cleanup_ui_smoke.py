@@ -19,7 +19,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog
 
 from application import OperationCancelled, SelectorApplication
 from core.models import TextPhoto
-from ui.qt import SubtitleTab
+from ui.qt import ModernThemeController, SubtitleTab
 
 
 def main():
@@ -29,16 +29,25 @@ def main():
         print("Text Cleanup optional feature unavailable; UI smoke skipped")
         return 0
 
+    theme_controller = ModernThemeController("light")
     tab = SubtitleTab(
         backend,
         ROOT,
         backend.cache_root / "thumbnails",
         cancellation_exception=OperationCancelled,
+        theme_controller=theme_controller,
     )
     assert tab.backend is backend
     assert tab.preview is not None
     assert tab.scan is not None
     assert tab.sort.currentData() == "优先待处理"
+    assert "#f5f7fa" in tab.styleSheet()
+    theme_controller.set_preference("dark")
+    app.processEvents()
+    assert "#202020" in tab.styleSheet()
+    theme_controller.set_preference("light")
+    app.processEvents()
+    assert "#f5f7fa" in tab.styleSheet()
 
     # Accepted v0.4 production hierarchy: current-image preview remains local,
     # while page/dataset actions live with the bottom review queue.

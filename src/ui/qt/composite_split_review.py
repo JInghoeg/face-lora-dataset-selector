@@ -344,6 +344,7 @@ class CompositeSplitReviewDialog(QDialog):
         event_logger=None,
         focus_record=None,
         redetect_current=None,
+        theme_controller=None,
     ):
         super().__init__(parent)
         self.backend = backend
@@ -368,9 +369,17 @@ class CompositeSplitReviewDialog(QDialog):
         self.output_keep = {}
         self._window_drag_offset = None
         self._fluent = _load_fluent()
+        self._theme_controller = theme_controller
         self._initial_global_dark = (
             bool(self._fluent["isDarkTheme"]()) if self._fluent else False
         )
+        self._preferred_theme = (
+            theme_controller.resolved
+            if theme_controller is not None
+            else type(self)._preferred_theme
+        )
+        if theme_controller is not None:
+            theme_controller.resolved_changed.connect(self.apply_theme)
         if self._fluent:
             self._fluent["setTheme"](
                 self._fluent["Theme"].DARK
@@ -1177,6 +1186,9 @@ class CompositeSplitReviewDialog(QDialog):
     def toggle_theme(self):
         if not self._fluent:
             return
+        if self._theme_controller is not None:
+            self._theme_controller.toggle()
+            return
         theme = "dark" if self._preferred_theme != "dark" else "light"
         self.apply_theme(theme)
 
@@ -1234,7 +1246,7 @@ class CompositeSplitReviewDialog(QDialog):
             )
 
     def closeEvent(self, event):
-        if self._fluent:
+        if self._fluent and self._theme_controller is None:
             self._fluent["setTheme"](
                 self._fluent["Theme"].DARK
                 if self._initial_global_dark
