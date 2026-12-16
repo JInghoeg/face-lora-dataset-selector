@@ -16,7 +16,7 @@ import numpy as np
 import onnxruntime as ort
 import pyclipper
 
-from infrastructure.inference_runtime import create_ort_session
+from infrastructure.inference_runtime import create_ort_session, run_ort_session
 
 
 class ResizeImgError(Exception):
@@ -237,7 +237,7 @@ class TextDetector:
         self.input_name = self.session.get_inputs()[0].name
 
     def infer(self, image: np.ndarray):
-        return self.session.run(None, {self.input_name: image})
+        return run_ort_session(self.session, None, {self.input_name: image})
 
     def get_preprocess(self, max_wh: int):
         if self.limit_type == "min":
