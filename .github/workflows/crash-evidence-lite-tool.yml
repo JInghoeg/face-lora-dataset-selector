@@ -1,0 +1,38 @@
+name: Crash Evidence Lite Tool
+
+on:
+  pull_request:
+    paths:
+      - "tools/collect-v04-crash-evidence-lite.ps1"
+      - ".github/workflows/crash-evidence-lite-tool.yml"
+  push:
+    branches:
+      - fix/v04-crash-evidence-triage
+    paths:
+      - "tools/collect-v04-crash-evidence-lite.ps1"
+      - ".github/workflows/crash-evidence-lite-tool.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  bounded-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Parse with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path "tools\collect-v04-crash-evidence-lite.ps1"),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.Message }
+            throw "PowerShell 5.1 parser reported $($errors.Count) error(s)"
+          }
