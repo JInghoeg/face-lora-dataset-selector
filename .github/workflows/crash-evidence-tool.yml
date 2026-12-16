@@ -18,8 +18,24 @@ permissions:
 jobs:
   readonly-fixture-smoke:
     runs-on: windows-latest
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
+
+      - name: Parse with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path "tools\collect-v04-crash-evidence.ps1"),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.Message }
+            throw "PowerShell 5.1 parser reported $($errors.Count) error(s)"
+          }
 
       - name: Build synthetic read-only evidence fixture
         shell: pwsh
@@ -58,10 +74,10 @@ jobs:
 
           "CRASH_FIXTURE_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
-      - name: Run collector without Windows event access
+      - name: Run collector against fixture
         shell: pwsh
         run: |
-          $raw = & powershell -NoProfile -ExecutionPolicy Bypass -File tools/collect-v04-crash-evidence.ps1 -FixtureRoot $env:CRASH_FIXTURE_ROOT -SkipWindowsEvents -Hours 24 -MaxLogs 8 -AsJson
+          $raw = & .\tools\collect-v04-crash-evidence.ps1 -FixtureRoot $env:CRASH_FIXTURE_ROOT -SkipWindowsEvents -Hours 24 -MaxLogs 8 -AsJson
           if ($LASTEXITCODE -ne 0) {
             throw "Collector exited with $LASTEXITCODE"
           }
