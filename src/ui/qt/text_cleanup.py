@@ -651,15 +651,18 @@ class SubtitleTab(QWidget):
             label.setStyleSheet(f"color:{muted};")
         for label in (self.summary, self.input, self.output_label, self.current_state):
             label.setStyleSheet(f"color:{muted_strong};")
+        self.title_label.setStyleSheet(
+            f"font-size:22px;font-weight:700;color:{fg};"
+        )
         self.manual_state.setStyleSheet(f"color:{manual_green};font-weight:700;")
         self.setStyleSheet(
             f"QWidget#TextCleanupTab {{ background:{bg}; color:{fg}; }}"
             f"QSplitter#TextCleanupWork::handle {{ background:{handle}; }}"
             f"QListWidget#TextCleanupRegions {{ background:{region_bg}; border:1px solid {border}; border-radius:8px; padding:4px; outline:none; }}"
-            "QListWidget#TextCleanupRegions::item { min-height:34px; padding:4px 6px; border-radius:6px; }"
+            f"QListWidget#TextCleanupRegions::item {{ min-height:34px; padding:4px 6px; color:{fg}; border-radius:6px; }}"
             f"QListWidget#TextCleanupRegions::item:selected {{ background:{selected_bg}; color:{selected_fg}; }}"
             "QListWidget#TextCleanupFilmstrip { background:transparent; border:none; outline:none; }"
-            f"QListWidget#TextCleanupFilmstrip::item {{ border:1px solid {item_border}; border-radius:8px; padding:5px; margin:2px; background:{region_bg}; }}"
+            f"QListWidget#TextCleanupFilmstrip::item {{ border:1px solid {item_border}; border-radius:8px; padding:5px; margin:2px; background:{region_bg}; color:{fg}; }}"
             f"QListWidget#TextCleanupFilmstrip::item:hover {{ border:1px solid {hover_border}; background:{hover_bg}; }}"
             f"QListWidget#TextCleanupFilmstrip::item:selected {{ border:2px solid {selected_fg}; background:{selected_bg}; color:{selected_fg}; font-weight:700; }}"
             f"QPushButton#TextCleanupManualDraw:checked {{ background:{manual_bg}; color:white; border:2px solid #38b877; font-weight:700; }}"

@@ -45,6 +45,8 @@ def main():
     theme_controller.set_preference("dark")
     app.processEvents()
     assert "#202020" in tab.styleSheet()
+    assert "#f2f2f2" in tab.title_label.styleSheet()
+    assert "color:#f2f2f2" in tab.styleSheet()
     theme_controller.set_preference("light")
     app.processEvents()
     assert "#f5f7fa" in tab.styleSheet()
