@@ -66,19 +66,72 @@ function Read-Metadata {
     }
     if ($Path.EndsWith(".json", [StringComparison]::OrdinalIgnoreCase)) {
         try {
-            return $raw | ConvertFrom-Json -ErrorAction Stop
+            $obj = $raw | ConvertFrom-Json -ErrorAction Stop
+            return [pscustomobject]@{
+                artifact_id = $obj.artifact_id
+                artifact_commit = $obj.artifact_commit
+                run_id = $obj.run_id
+                mode = $obj.mode
+                status = $obj.status
+                app_root = $obj.app_root
+                executable = $obj.executable
+            }
         }
         catch {
-            return [pscustomobject]@{ raw = $raw; parse_error = $_.Exception.Message }
+            return [pscustomobject]@{ parse_error = $_.Exception.Message }
         }
     }
-    return [pscustomobject]@{ raw = $raw }
+    $trimmed = $raw
+    if ($trimmed.Length -gt 2048) {
+        $trimmed = $trimmed.Substring(0, 2048) + "...[truncated]"
+    }
+    return [pscustomobject]@{ raw = $trimmed }
+}
+
+function Read-FileTailBounded {
+    param(
+        [string]$Path,
+        [int]$MaxBytes = 65536
+    )
+
+    $stream = [System.IO.File]::Open(
+        $Path,
+        [System.IO.FileMode]::Open,
+        [System.IO.FileAccess]::Read,
+        [System.IO.FileShare]::ReadWrite
+    )
+    try {
+        $length = $stream.Length
+        $count = [int][Math]::Min([int64]$MaxBytes, $length)
+        if ($count -le 0) {
+            return ""
+        }
+        $stream.Seek(-1 * $count, [System.IO.SeekOrigin]::End) | Out-Null
+        $buffer = New-Object byte[] $count
+        $read = $stream.Read($buffer, 0, $count)
+        return [System.Text.Encoding]::UTF8.GetString($buffer, 0, $read)
+    }
+    finally {
+        $stream.Dispose()
+    }
+}
+
+function Truncate-Line {
+    param([string]$Text, [int]$MaxChars = 500)
+    if ($null -eq $Text) {
+        return ""
+    }
+    if ($Text.Length -le $MaxChars) {
+        return $Text
+    }
+    return $Text.Substring(0, $MaxChars) + "...[truncated]"
 }
 
 function Summarize-LogTail {
     param([IO.FileInfo]$File)
 
-    $lines = @(Get-Content -LiteralPath $File.FullName -Tail 200 -ErrorAction Stop)
+    $chunk = Read-FileTailBounded -Path $File.FullName -MaxBytes 65536
+    $lines = @($chunk -split "\r?\n")
     $nonBlank = @($lines | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
     $events = @()
     $signals = @()
@@ -86,7 +139,10 @@ function Summarize-LogTail {
 
     foreach ($line in $nonBlank) {
         if ($line -match $signalPattern) {
-            $signals += $line.Trim()
+            $signals += (Truncate-Line -Text $line.Trim() -MaxChars 500)
+        }
+        if ($line.Length -gt 8192) {
+            continue
         }
         try {
             $event = $line | ConvertFrom-Json -ErrorAction Stop
@@ -109,7 +165,7 @@ function Summarize-LogTail {
         "ABNORMAL_WITH_FATAL_OR_EXCEPTION_SIGNAL"
     }
     else {
-        "NO_PROCESS_EXIT_IN_LAST_200_LINES"
+        "NO_PROCESS_EXIT_IN_LAST_64KB"
     }
 
     [pscustomobject]@{
@@ -119,8 +175,7 @@ function Summarize-LogTail {
         classification = $classification
         last_event = $lastEvent
         last_event_time = $lastEventTime
-        signal_lines = @($signals | Select-Object -Last 6)
-        tail = @($nonBlank | Select-Object -Last 12)
+        signal_lines = @($signals | Select-Object -Last 4)
     }
 }
 
@@ -165,9 +220,9 @@ $result = [pscustomobject]@{
     read_only = $true
     bounded = $true
     max_logs_per_install = $MaxLogs
-    max_tail_lines_per_log = 200
+    max_tail_bytes_per_log = 65536
     candidates = $results
-    note = "This lite collector intentionally skips EXE hashing, WMI/CIM process queries, full-log reads and Windows Event Log. It is only the first-stage bounded triage."
+    note = "This lite collector intentionally skips EXE hashing, WMI/CIM process queries, Windows Event Log and raw log tails. It reads at most the final 64 KiB of each selected runtime log and truncates anomaly text."
 }
 
 if ($AsJson) {
