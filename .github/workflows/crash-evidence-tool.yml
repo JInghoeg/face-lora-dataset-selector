@@ -1,0 +1,93 @@
+name: Crash Evidence Tool
+
+on:
+  pull_request:
+    paths:
+      - "tools/collect-v04-crash-evidence.ps1"
+      - ".github/workflows/crash-evidence-tool.yml"
+  push:
+    branches:
+      - fix/v04-crash-evidence-triage
+    paths:
+      - "tools/collect-v04-crash-evidence.ps1"
+      - ".github/workflows/crash-evidence-tool.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  readonly-fixture-smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build synthetic read-only evidence fixture
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP "face-lora-crash-fixture"
+          $app = Join-Path $root "FaceLoRA-v04-Unified-QA\app"
+          $logs = Join-Path $app "logs"
+          New-Item -ItemType Directory -Force -Path $logs | Out-Null
+
+          "synthetic exe" | Set-Content -LiteralPath (Join-Path $app "Face LoRA Dataset Selector.exe") -Encoding UTF8
+          "424242" | Set-Content -LiteralPath (Join-Path $app ".unified-qa-artifact-id") -Encoding UTF8
+
+          @{
+            kind = "v04-unified-human-qa"
+            status = "prepared"
+            artifact_id = "424242"
+            artifact_commit = "0123456789abcdef"
+            app_root = $app
+            mode = "fixture"
+          } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $root "FaceLoRA-v04-Unified-QA\QA_REPORT.json") -Encoding UTF8
+
+          @(
+            '{"time":"2026-12-16 08:00:00","event":"process_start","frozen":"True"}'
+            '{"time":"2026-12-16 08:00:01","event":"qt_event_loop_start"}'
+            '{"time":"2026-12-16 08:01:00","event":"window_close_begin"}'
+            '{"time":"2026-12-16 08:01:01","event":"window_close_complete","threads_stopped":"True"}'
+            '{"time":"2026-12-16 08:01:02","event":"process_exit","code":"0"}'
+          ) | Set-Content -LiteralPath (Join-Path $logs "runtime-20261216-080000-pid10.log") -Encoding UTF8
+
+          @(
+            '{"time":"2026-12-16 08:10:00","event":"process_start","frozen":"True"}'
+            '{"time":"2026-12-16 08:10:01","event":"qt_event_loop_start"}'
+            '{"time":"2026-12-16 08:11:00","event":"background_enrichment_begin","generation":"1"}'
+            'Fatal Python error: access violation'
+          ) | Set-Content -LiteralPath (Join-Path $logs "runtime-20261216-081000-pid11.log") -Encoding UTF8
+
+          "CRASH_FIXTURE_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Run collector without Windows event access
+        shell: pwsh
+        run: |
+          $raw = & powershell -NoProfile -ExecutionPolicy Bypass -File tools/collect-v04-crash-evidence.ps1 -FixtureRoot $env:CRASH_FIXTURE_ROOT -SkipWindowsEvents -Hours 24 -MaxLogs 8 -AsJson
+          if ($LASTEXITCODE -ne 0) {
+            throw "Collector exited with $LASTEXITCODE"
+          }
+
+          $report = $raw | ConvertFrom-Json
+          if (-not $report.read_only) {
+            throw "Collector must declare read_only=true"
+          }
+
+          $unified = @($report.candidates | Where-Object { $_.name -eq "Unified QA" })[0]
+          if (-not $unified.exists) {
+            throw "Synthetic Unified QA installation was not detected"
+          }
+          if ($unified.marker_value -ne "424242") {
+            throw "Artifact marker was not read correctly"
+          }
+
+          $classes = @($unified.runtime_logs | ForEach-Object { $_.classification })
+          if ($classes -notcontains "NORMAL_PROCESS_EXIT") {
+            throw "Normal exit classification missing"
+          }
+          if ($classes -notcontains "ABNORMAL_WITH_FATAL_OR_EXCEPTION_SIGNAL") {
+            throw "Fatal abnormal classification missing"
+          }
+          if (@($report.windows_events).Count -ne 0) {
+            throw "Fixture smoke must not query Windows event logs"
+          }
+
+          Write-Host "Crash evidence collector fixture smoke: PASS"
