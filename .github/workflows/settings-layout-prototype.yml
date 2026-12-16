@@ -1,0 +1,56 @@
+name: Settings Layout Prototype
+
+on:
+  push:
+    branches:
+      - prototype/v04-settings-visual-review
+    paths:
+      - "tools/prototypes/settings_layout_review_v1.py"
+      - ".github/workflows/settings-layout-prototype.yml"
+  pull_request:
+    paths:
+      - "tools/prototypes/settings_layout_review_v1.py"
+      - ".github/workflows/settings-layout-prototype.yml"
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+  QT_QPA_PLATFORM: "offscreen"
+
+jobs:
+  render:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Qt prototype runtime
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --no-cache-dir "PySide6-Essentials>=6.6,<6.9"
+          python tools/install_ui_dependencies.py
+
+      - name: Download deterministic CJK font
+        shell: pwsh
+        run: |
+          $font = Join-Path $env:RUNNER_TEMP "NotoSansCJKsc-Regular.otf"
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf" -OutFile $font
+          "SETTINGS_PROTOTYPE_FONT=$font" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Render visual-only Settings candidate
+        shell: pwsh
+        run: |
+          python tools/prototypes/settings_layout_review_v1.py --out settings-layout-candidate
+
+      - name: Upload Settings prototype renders
+        uses: actions/upload-artifact@v4
+        with:
+          name: settings-v04-layout-candidate
+          path: settings-layout-candidate/*.png
+          if-no-files-found: error
+          retention-days: 14
