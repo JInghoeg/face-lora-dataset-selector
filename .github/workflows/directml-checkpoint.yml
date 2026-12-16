@@ -167,7 +167,22 @@ jobs:
           $outerZip = Join-Path $PWD "_research_output\previous-checkpoint-artifact.zip"
           $outerDir = Join-Path $PWD "_research_output\previous-checkpoint-artifact"
           $baseDir = Join-Path $PWD "_research_output\drop-in-base"
-          Invoke-WebRequest -Headers $headers -Uri "https://api.github.com/repos/JInghoeg/face-lora-dataset-selector/actions/artifacts/12732422906/zip" -OutFile $outerZip
+
+          $catalogUri = "https://api.github.com/repos/JInghoeg/face-lora-dataset-selector/actions/artifacts?name=FaceLoRA-DirectML-Target-Checkpoint&per_page=10"
+          $catalog = Invoke-RestMethod -Headers $headers -Uri $catalogUri
+          $previous = @(
+            $catalog.artifacts |
+              Where-Object { -not $_.expired } |
+              Sort-Object created_at -Descending
+          ) | Select-Object -First 1
+
+          if (-not $previous) {
+            Write-Warning "No retained previous DirectML checkpoint artifact is available; skipping drop-in compatibility validation."
+            exit 0
+          }
+
+          Write-Host "Using previous checkpoint artifact $($previous.id) from $($previous.created_at)"
+          Invoke-WebRequest -Headers $headers -Uri $previous.archive_download_url -OutFile $outerZip
           Expand-Archive -Path $outerZip -DestinationPath $outerDir -Force
           $inner = Get-ChildItem $outerDir -Recurse -File | Where-Object { $_.Name -eq "FaceLoRA-DirectML-Checkpoint-Windows-x64.zip" } | Select-Object -First 1
           if (-not $inner) { throw "Previous checkpoint inner ZIP not found." }
