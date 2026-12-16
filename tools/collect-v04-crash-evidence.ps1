@@ -288,7 +288,7 @@ function Get-WindowsCrashEvents {
                 LogName = "Application"
                 ProviderName = $provider
                 StartTime = $Since
-            } -ErrorAction Stop)
+            } -MaxEvents 250 -ErrorAction Stop)
         }
         catch {
         }
