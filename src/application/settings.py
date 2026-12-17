@@ -17,6 +17,7 @@ class AppSettings:
     theme: str = "system"
     background_enrichment: bool = True
     stable_auto_check: bool = True
+    last_dataset_folder: str = ""
 
     @classmethod
     def from_dict(cls, value: Any) -> "AppSettings":
@@ -35,6 +36,7 @@ class AppSettings:
             theme=theme,
             background_enrichment=bool(data.get("background_enrichment", True)),
             stable_auto_check=bool(data.get("stable_auto_check", data.get("stable_auto_update", True))),
+            last_dataset_folder=str(data.get("last_dataset_folder", "") or ""),
         )
 
     def to_dict(self) -> Dict[str, Any]:
@@ -62,6 +64,7 @@ class SettingsService:
             "theme",
             "background_enrichment",
             "stable_auto_check",
+            "last_dataset_folder",
         }
         if unknown:
             raise KeyError(
