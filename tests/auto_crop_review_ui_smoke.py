@@ -303,6 +303,25 @@ def main():
         assert dialog.current_sample_id == expected_id
         assert dialog.records[dialog.current].sample_id == expected_id
 
+        # HUMAN-QA regression: keyboard/current-row navigation must update the
+        # large preview too, not only the highlighted thumbnail.
+        third = dialog.items.item(2)
+        expected_third = third.data(Qt.UserRole)
+        dialog.items.setCurrentRow(2)
+        qapp.processEvents()
+        assert dialog.current_sample_id == expected_third
+        assert dialog.records[dialog.current].sample_id == expected_third
+
+        # Pending / accepted / keep-original must stay visibly distinct even
+        # when one item is the current selection.
+        state_colors = {}
+        for row in range(3):
+            item = dialog.items.item(row)
+            record = dialog.records[row]
+            decision = app.BACKEND.auto_crop_proposal(record).decision
+            state_colors[decision] = item.data(Qt.BackgroundRole).name()
+        assert len(set(state_colors.values())) == 3, state_colors
+
         verify_roi(qapp, dialog)
 
         # Capture real production light mode.
