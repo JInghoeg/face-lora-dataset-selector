@@ -66,6 +66,16 @@ def app_version(app_root: Path) -> str:
     return value if VERSION_RE.fullmatch(value) else "v0.4.0-dev"
 
 
+def qa_version(app_root: Path) -> str:
+    """Independent human-QA build identity; never used for stable updates."""
+    path = Path(app_root) / "QA_VERSION.txt"
+    try:
+        value = path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+    return value if VERSION_RE.fullmatch(value) else ""
+
+
 def is_newer(latest: str, current: str) -> bool:
     new, old = VERSION_RE.fullmatch(latest), VERSION_RE.fullmatch(current)
     return bool(new and old and tuple(map(int, new.groups())) > tuple(map(int, old.groups())))
