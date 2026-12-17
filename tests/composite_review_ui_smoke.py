@@ -185,6 +185,27 @@ def assert_core_interactions():
         assert dialog.selected_box == 1
         assert dialog.outputs.currentRow() == 1
 
+        # HUMAN-QA regression: overlapping rectangles cannot make a lower
+        # outline unreachable. A click near another box edge selects it, while
+        # the current ROI interior still keeps its native drag/resize behavior.
+        preview = dialog.roi_preview
+        preview.boxes = [
+            [100, 100, 520, 520],
+            [300, 280, 760, 720],
+        ]
+        preview.selected_index = 0
+        assert preview._hit_box_target(301, 400, 8.0) == ("select", 1)
+        assert preview._hit_box_target(380, 380, 8.0) == ("native", 0)
+        preview.selected_index = -1
+        preview.boxes = [
+            [100, 100, 800, 800],
+            [250, 250, 500, 500],
+        ]
+        assert preview._hit_box_target(350, 350, 8.0) == ("select", 1)
+        # Restore production state before the remaining edit tests.
+        dialog.select_box(1)
+        pump(app)
+
         # Reset only the selected box to its own baseline.
         p = rs[1].composite_proposal
         box1 = tuple(p.output_boxes[0])
