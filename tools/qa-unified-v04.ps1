@@ -222,6 +222,108 @@ function Build-DeltaStage([string]$Zip,[string]$Stage) {
   Write-Host "DirectML delta complete: patched $copiedPatch files; reused $([math]::Round($reuse/1MB,1)) MiB locally, including $linked model hardlinks."
 }
 
+function Resolve-DeltaPackage {
+  if ($LocalDeltaZip) { return [IO.Path]::GetFullPath($LocalDeltaZip) }
+  Assert ($DeltaArtifactId -match '^\d+$') 'No immutable delta artifact ID was supplied.'
+  $outerArchive=Join-Path $work 'delta-artifact.zip'
+  if (-not (Test-Path -LiteralPath $outerArchive)) {
+    Write-Host 'Downloading only the QA delta, not a full Portable.'
+    FetchPackage "https://nightly.link/JInghoeg/face-lora-dataset-selector/actions/artifacts/$DeltaArtifactId.zip" $outerArchive
+  }
+  $outerDir=Join-Path $work 'delta-outer'
+  if (Test-Path -LiteralPath $outerDir) { Remove-Item -LiteralPath $outerDir -Recurse -Force }
+  Expand-Archive -LiteralPath $outerArchive -DestinationPath $outerDir
+  $deltaFiles=@(Get-ChildItem -LiteralPath $outerDir -Recurse -File -Filter '*.zip')
+  Assert ($deltaFiles.Count -gt 0) 'Delta ZIP missing from GitHub artifact.'
+  if ($QaVersion -and $BaseQaVersion) {
+    $expectedName="$BaseQaVersion-to-$QaVersion-directml.zip"
+    $match=$deltaFiles | Where-Object { $_.Name -eq $expectedName } | Select-Object -First 1
+    if ($null -ne $match) { return $match.FullName }
+  }
+  return $deltaFiles[0].FullName
+}
+
+function Apply-VersionedDeltaInPlace([string]$Stage,[object]$Manifest,[string]$Dest,[string]$Marker) {
+  Assert ($Manifest.schema -eq 2) 'In-place QA update requires schema 2 delta.'
+  $currentMarker=(Get-Content -LiteralPath $Marker -Raw).Trim()
+  Assert ($currentMarker -eq [string]$Manifest.base_artifact_id) 'Installed QA artifact does not match delta base.'
+
+  $currentQaFile=Join-Path $Dest 'QA_VERSION.txt'
+  if (Test-Path -LiteralPath $currentQaFile -PathType Leaf) {
+    $currentQa=(Get-Content -LiteralPath $currentQaFile -Raw).Trim()
+    Assert ($currentQa -eq [string]$Manifest.base_qa_version) "Installed QA version $currentQa does not match delta base $($Manifest.base_qa_version)."
+  } else {
+    Assert ([string]$Manifest.base_qa_version -eq 'v0.4.0' -and $currentMarker -eq '17007591495') 'Installed QA has no version identity and is not the recognized legacy v0.4.0 candidate.'
+  }
+
+  $backup=Join-Path $work 'qa-update-backup'
+  if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Recurse -Force }
+  New-Item -ItemType Directory -Force -Path $backup | Out-Null
+  $newFiles=[collections.generic.list[string]]::new()
+
+  try {
+    foreach ($rel in @($Manifest.changed)) {
+      $src=SafeRelative ([string]$rel) $Stage
+      $dst=SafeRelative ([string]$rel) $Dest
+      Assert (Test-Path -LiteralPath $src -PathType Leaf) "Staged changed file missing: $rel"
+      if (Test-Path -LiteralPath $dst -PathType Leaf) {
+        $bak=SafeRelative ([string]$rel) $backup
+        New-Item -ItemType Directory -Force -Path (Split-Path $bak -Parent) | Out-Null
+        Copy-Item -LiteralPath $dst -Destination $bak -Force
+      } else {
+        $newFiles.Add([string]$rel)
+      }
+      New-Item -ItemType Directory -Force -Path (Split-Path $dst -Parent) | Out-Null
+      Copy-Item -LiteralPath $src -Destination $dst -Force
+    }
+
+    foreach ($rel in @($Manifest.removed)) {
+      $dst=SafeRelative ([string]$rel) $Dest
+      if (Test-Path -LiteralPath $dst -PathType Leaf) {
+        $bak=SafeRelative ([string]$rel) $backup
+        New-Item -ItemType Directory -Force -Path (Split-Path $bak -Parent) | Out-Null
+        Copy-Item -LiteralPath $dst -Destination $bak -Force
+        Remove-Item -LiteralPath $dst -Force
+      }
+    }
+
+    foreach ($entry in @($Manifest.target)) {
+      $dst=SafeRelative ([string]$entry.relative) $Dest
+      Assert (Test-Path -LiteralPath $dst -PathType Leaf) "Updated target file missing: $($entry.relative)"
+      Assert ((Get-Item -LiteralPath $dst).Length -eq [long]$entry.size) "Updated target size mismatch: $($entry.relative)"
+      Assert ((HashFile $dst) -eq [string]$entry.sha256) "Updated target hash mismatch: $($entry.relative)"
+    }
+
+    $exe=VerifyApp $Dest
+    $probe=Start-Process -FilePath $exe -ArgumentList '--self-test' -WorkingDirectory $Dest -PassThru -Wait
+    Assert ($probe.ExitCode -eq 0) "Updated QA EXE self-test failed: $($probe.ExitCode)"
+    Set-Content -LiteralPath $Marker -Value $artifactId -Encoding UTF8
+    return $exe
+  } catch {
+    Write-Host 'QA delta failed; restoring previous QA runtime...' -ForegroundColor Yellow
+    foreach ($rel in @($Manifest.changed)) {
+      $dst=SafeRelative ([string]$rel) $Dest
+      $bak=SafeRelative ([string]$rel) $backup
+      if (Test-Path -LiteralPath $bak -PathType Leaf) {
+        New-Item -ItemType Directory -Force -Path (Split-Path $dst -Parent) | Out-Null
+        Copy-Item -LiteralPath $bak -Destination $dst -Force
+      } elseif ($newFiles.Contains([string]$rel) -and (Test-Path -LiteralPath $dst -PathType Leaf)) {
+        Remove-Item -LiteralPath $dst -Force
+      }
+    }
+    foreach ($rel in @($Manifest.removed)) {
+      $dst=SafeRelative ([string]$rel) $Dest
+      $bak=SafeRelative ([string]$rel) $backup
+      if (Test-Path -LiteralPath $bak -PathType Leaf) {
+        New-Item -ItemType Directory -Force -Path (Split-Path $dst -Parent) | Out-Null
+        Copy-Item -LiteralPath $bak -Destination $dst -Force
+      }
+    }
+    Set-Content -LiteralPath $Marker -Value $currentMarker -Encoding UTF8
+    throw
+  }
+}
+
 $script:copied = 0
 $script:equal = 0
 $script:conflicts = [collections.generic.list[string]]::new()
@@ -320,32 +422,45 @@ $report = [ordered]@{
 try {
   Assert ($report.old_cache_json_files -gt 0) 'Old installation has no persisted cache JSON. Refusing empty migration.'
   $marker = Join-Path $dest '.unified-qa-artifact-id'
-  if (Test-Path -LiteralPath $marker -PathType Leaf) {
-    Assert (((Get-Content -LiteralPath $marker -Raw).Trim()) -eq $artifactId) 'Existing QA app is a different build; refusing to overwrite.'
+  $hasDelta = [bool]($DeltaArtifactId -or $LocalDeltaZip)
+
+  if ((Test-Path -LiteralPath $marker -PathType Leaf) -and $hasDelta) {
+    Assert (-not [string]::IsNullOrWhiteSpace($QaVersion)) 'Target QA version is required for QA update.'
+    Assert (-not [string]::IsNullOrWhiteSpace($BaseQaVersion)) 'Base QA version is required for QA update.'
+    $currentArtifact=(Get-Content -LiteralPath $marker -Raw).Trim()
+    $currentQaFile=Join-Path $dest 'QA_VERSION.txt'
+    if (Test-Path -LiteralPath $currentQaFile -PathType Leaf) {
+      $currentQa=(Get-Content -LiteralPath $currentQaFile -Raw).Trim()
+      Assert ($currentQa -eq $BaseQaVersion) "Installed QA version $currentQa does not match requested base $BaseQaVersion."
+    } else {
+      Assert ($BaseQaVersion -eq 'v0.4.0' -and $currentArtifact -eq '17007591495') 'Installed QA is not a recognized versioned base.'
+    }
+
+    $BaseAppRoot=$dest
+    $delta=Resolve-DeltaPackage
+    $stage=Join-Path $work 'stage-app'
+    Build-DeltaStage $delta $stage
+    $manifest=Get-Content -LiteralPath (Join-Path $work 'delta-unpacked\manifest.json') -Raw | ConvertFrom-Json
+    Assert ($manifest.schema -eq 2) 'Existing QA can only be updated with QA-to-QA delta schema 2.'
+    Assert ([string]$manifest.base_artifact_id -eq $currentArtifact) 'Delta base artifact does not match installed QA.'
+    $stageExe=VerifyApp $stage
+    $probe=Start-Process -FilePath $stageExe -ArgumentList '--self-test' -WorkingDirectory $stage -PassThru -Wait
+    Assert ($probe.ExitCode -eq 0) "Staged QA delta self-test failed: $($probe.ExitCode)"
+    $exe=Apply-VersionedDeltaInPlace $stage $manifest $dest $marker
+    $report.mode='verified-qa-to-qa-delta'
+    $report.delta_base=$script:deltaBase
+    $report.delta_reused_bytes=$script:deltaReuseBytes
+    $report.delta_patch_bytes=$script:deltaPatchBytes
+    $report.delta_models_hardlinked=$script:deltaModelsHardlinked
+  } elseif (Test-Path -LiteralPath $marker -PathType Leaf) {
+    Assert (((Get-Content -LiteralPath $marker -Raw).Trim()) -eq $artifactId) 'Existing QA app is a different build; use a QA delta instead of overwriting it.'
     $exe = VerifyApp $dest
     Migrate-OldState $old $dest
     $report.mode = 'cached-existing-app'
   } else {
     Assert (-not (Test-Path -LiteralPath $dest)) 'Existing QA app not managed by this launcher; refusing overwrite.'
-    if ($DeltaArtifactId -or $LocalDeltaZip) {
-      # Strict delta-only path: NEVER fall back to the full 438 MB Portable.
-      $delta = $LocalDeltaZip
-      if (-not $delta) {
-        Assert ($DeltaArtifactId -match '^\d+$') 'No immutable delta artifact ID was supplied.'
-        $hasCandidate = @(Get-DeltaCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Container }).Count -gt 0
-        Assert $hasCandidate 'No old QA runtime found on G:. Refusing a full download.'
-        $outerArchive=Join-Path $work 'delta-artifact.zip'
-        if (-not (Test-Path -LiteralPath $outerArchive)) {
-          Write-Host 'Downloading only the DirectML delta, not a full Portable.'
-          FetchPackage "https://nightly.link/JInghoeg/face-lora-dataset-selector/actions/artifacts/$DeltaArtifactId.zip" $outerArchive
-        }
-        $outerDir=Join-Path $work 'delta-outer'
-        if (Test-Path -LiteralPath $outerDir) { Remove-Item -LiteralPath $outerDir -Recurse -Force }
-        Expand-Archive -LiteralPath $outerArchive -DestinationPath $outerDir
-        $deltaFile=Get-ChildItem -LiteralPath $outerDir -Recurse -File -Filter '*.zip' | Select-Object -First 1
-        Assert ($null -ne $deltaFile) 'Delta ZIP missing from GitHub artifact.'
-        $delta=$deltaFile.FullName
-      }
+    if ($hasDelta) {
+      $delta=Resolve-DeltaPackage
       $stage=Join-Path $work 'stage-app'
       Build-DeltaStage $delta $stage
       $exe=VerifyApp $stage
@@ -361,45 +476,45 @@ try {
       $report.delta_patch_bytes=$script:deltaPatchBytes
       $report.delta_models_hardlinked=$script:deltaModelsHardlinked
     } else {
-    $package = $LocalPackageZip
-    if (-not $package) {
-      Assert ($artifactId -match '^\d+$') 'Pinned unified artifact is not ready yet.'
-      $archive = Join-Path $work 'artifact.zip'
-      if (-not (Test-Path -LiteralPath $archive)) {
-        Write-Host 'Downloading pinned DirectML unified Portable to G: ...'
-        FetchPackage $packageUrl $archive
+      $package = $LocalPackageZip
+      if (-not $package) {
+        Assert ($artifactId -match '^\d+$') 'Pinned unified artifact is not ready yet.'
+        $archive = Join-Path $work 'artifact.zip'
+        if (-not (Test-Path -LiteralPath $archive)) {
+          Write-Host 'Downloading pinned DirectML unified Portable to G: ...'
+          FetchPackage $packageUrl $archive
+        }
+        $outer = Join-Path $work 'outer'
+        if (Test-Path -LiteralPath $outer) { Remove-Item -LiteralPath $outer -Recurse -Force }
+        Expand-Archive -LiteralPath $archive -DestinationPath $outer
+        $inner = Get-ChildItem -LiteralPath $outer -Recurse -File -Filter '*Portable.zip' | Select-Object -First 1
+        Assert ($null -ne $inner) 'No Portable ZIP inside artifact.'
+        $package = $inner.FullName
       }
-      $outer = Join-Path $work 'outer'
-      if (Test-Path -LiteralPath $outer) { Remove-Item -LiteralPath $outer -Recurse -Force }
-      Expand-Archive -LiteralPath $archive -DestinationPath $outer
-      $inner = Get-ChildItem -LiteralPath $outer -Recurse -File -Filter '*Portable.zip' | Select-Object -First 1
-      Assert ($null -ne $inner) 'No Portable ZIP inside artifact.'
-      $package = $inner.FullName
-    }
-    $package = [IO.Path]::GetFullPath($package)
-    CheckedZip $package
-    $sidecar = "$package.sha256"
-    Assert (Test-Path -LiteralPath $sidecar -PathType Leaf) "SHA-256 sidecar is required: $sidecar"
-    $expected = ((Get-Content -LiteralPath $sidecar -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
-    Assert ($expected -match '^[a-f0-9]{64}$') 'Portable checksum file is malformed.'
-    Assert ((HashFile $package) -eq $expected) 'Portable ZIP SHA-256 mismatch.'
-    $unpack = Join-Path $work 'unpack'
-    if (Test-Path -LiteralPath $unpack) { Remove-Item -LiteralPath $unpack -Recurse -Force }
-    Expand-Archive -LiteralPath $package -DestinationPath $unpack
-    $found = Get-ChildItem -LiteralPath $unpack -Recurse -File -Filter 'Face LoRA Dataset Selector.exe' | Select-Object -First 1
-    Assert ($null -ne $found) 'Packaged application executable not found.'
-    $sourceApp = $found.Directory.FullName
-    $stage = Join-Path $work 'stage-app'
-    Assert (-not (Test-Path -LiteralPath $stage)) 'Staging folder already exists; refusing destructive overwrite.'
-    Move-Item -LiteralPath $sourceApp -Destination $stage
-    $exe = VerifyApp $stage
-    Migrate-OldState $old $stage
-    $probe = Start-Process -FilePath $exe -ArgumentList '--self-test' -WorkingDirectory $stage -PassThru -Wait
-    Assert ($probe.ExitCode -eq 0) "Packaged self-test failed: $($probe.ExitCode)"
-    Set-Content -LiteralPath (Join-Path $stage '.unified-qa-artifact-id') -Value $artifactId -Encoding UTF8
-    Move-Item -LiteralPath $stage -Destination $dest
-    $exe = VerifyApp $dest
-    $report.mode = 'verified-full-directml'
+      $package = [IO.Path]::GetFullPath($package)
+      CheckedZip $package
+      $sidecar = "$package.sha256"
+      Assert (Test-Path -LiteralPath $sidecar -PathType Leaf) "SHA-256 sidecar is required: $sidecar"
+      $expected = ((Get-Content -LiteralPath $sidecar -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+      Assert ($expected -match '^[a-f0-9]{64}$') 'Portable checksum file is malformed.'
+      Assert ((HashFile $package) -eq $expected) 'Portable ZIP SHA-256 mismatch.'
+      $unpack = Join-Path $work 'unpack'
+      if (Test-Path -LiteralPath $unpack) { Remove-Item -LiteralPath $unpack -Recurse -Force }
+      Expand-Archive -LiteralPath $package -DestinationPath $unpack
+      $found = Get-ChildItem -LiteralPath $unpack -Recurse -File -Filter 'Face LoRA Dataset Selector.exe' | Select-Object -First 1
+      Assert ($null -ne $found) 'Packaged application executable not found.'
+      $sourceApp = $found.Directory.FullName
+      $stage = Join-Path $work 'stage-app'
+      Assert (-not (Test-Path -LiteralPath $stage)) 'Staging folder already exists; refusing destructive overwrite.'
+      Move-Item -LiteralPath $sourceApp -Destination $stage
+      $exe = VerifyApp $stage
+      Migrate-OldState $old $stage
+      $probe = Start-Process -FilePath $exe -ArgumentList '--self-test' -WorkingDirectory $stage -PassThru -Wait
+      Assert ($probe.ExitCode -eq 0) "Packaged self-test failed: $($probe.ExitCode)"
+      Set-Content -LiteralPath (Join-Path $stage '.unified-qa-artifact-id') -Value $artifactId -Encoding UTF8
+      Move-Item -LiteralPath $stage -Destination $dest
+      $exe = VerifyApp $dest
+      $report.mode = 'verified-full-directml'
     }
   }
   $report.migrated_files = $script:copied
