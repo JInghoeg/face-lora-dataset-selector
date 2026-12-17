@@ -513,7 +513,9 @@ class Window(QMainWindow):
         set_combo_value(combo,current if current not in (None,'') else default_value)
         combo.blockSignals(False)
     def retranslate_shell(self):
-        self.setWindowTitle(self._tr_main('LoRA 数据集筛选与字幕清理'))
+        qa=qa_version(APP_DIR)
+        title=self._tr_main('LoRA 数据集筛选与字幕清理')
+        self.setWindowTitle(f"{title} · QA {qa}" if qa else title)
         if hasattr(self,'settings_page'):
             self.settings_page.retranslate()
         if hasattr(self,'tabs'):
