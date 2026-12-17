@@ -58,30 +58,45 @@ def image_output_suffix(source: Path):
     return suffix if suffix in ('.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff') else '.png'
 
 
+def _save_crop_from_image(image, box, out: Path):
+    width, height = image.size
+    x0, y0, x1, y1 = map(int, box)
+    x0 = max(0, min(width, x0))
+    x1 = max(0, min(width, x1))
+    y0 = max(0, min(height, y0))
+    y1 = max(0, min(height, y1))
+    if x1 <= x0 or y1 <= y0:
+        raise ValueError(f'无效裁剪框：{box}')
+    crop = image.crop((x0, y0, x1, y1))
+    suffix = out.suffix.lower()
+    if suffix in ('.jpg', '.jpeg'):
+        crop.save(out, quality=95, subsampling=0)
+    elif suffix == '.webp':
+        crop.save(out, quality=95, method=6)
+    else:
+        crop.save(out)
+    return crop.size
+
+
 def save_crop(source: Path, box, out: Path):
+    return save_crops(source, [(box, out)])[0]
+
+
+def save_crops(source: Path, jobs):
+    """Decode/exif-normalize one source once, then materialize many crops."""
+    jobs = list(jobs)
+    if not jobs:
+        return []
     with Image.open(source) as image:
         try:
             image.seek(0)
         except EOFError:
             pass
         image = ImageOps.exif_transpose(image).convert('RGB')
-        width, height = image.size
-        x0, y0, x1, y1 = map(int, box)
-        x0 = max(0, min(width, x0))
-        x1 = max(0, min(width, x1))
-        y0 = max(0, min(height, y0))
-        y1 = max(0, min(height, y1))
-        if x1 <= x0 or y1 <= y0:
-            raise ValueError(f'无效裁剪框：{box}')
-        crop = image.crop((x0, y0, x1, y1))
-        suffix = out.suffix.lower()
-        if suffix in ('.jpg', '.jpeg'):
-            crop.save(out, quality=95, subsampling=0)
-        elif suffix == '.webp':
-            crop.save(out, quality=95, method=6)
-        else:
-            crop.save(out)
-        return crop.size
+        return [
+            _save_crop_from_image(image, box, Path(out))
+            for box, out in jobs
+        ]
 
 
 def archive_source(folder: Path, source: Path, archive_dir_name: str):
