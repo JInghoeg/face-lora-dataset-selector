@@ -152,7 +152,9 @@ def main() -> int:
         window.show()
         qapp.processEvents()
 
-        assert window.windowTitle() == "LoRA 数据集筛选与字幕清理"
+        qa = app.qa_version(app.APP_DIR)
+        expected_zh_title = "LoRA 数据集筛选与字幕清理" + (f" · QA {qa}" if qa else "")
+        assert window.windowTitle() == expected_zh_title
         assert window.tabs.tabText(window.dataset_tab_index) == "LoRA 数据集筛选"
         assert window.duplicate_review_btn.text() == "重复组 复核…"
         assert window.composite_btn.text() == "组合图拆分 复核…"
@@ -190,7 +192,8 @@ def main() -> int:
         # Exercise the actual global UI selector while the dialog stays open.
         select_language(window, "en_US")
         assert manager.language == "en_US"
-        assert window.windowTitle() == "LoRA Dataset Selector & Text Cleanup"
+        expected_en_title = "LoRA Dataset Selector & Text Cleanup" + (f" · QA {qa}" if qa else "")
+        assert window.windowTitle() == expected_en_title
         assert window.tabs.tabText(window.dataset_tab_index) == "LoRA Dataset Selector"
         assert window.duplicate_review_btn.text() == "Duplicate Group Review…"
         assert window.composite_btn.text() == "Composite Split Review…"
