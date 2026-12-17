@@ -188,6 +188,45 @@ class CompositeROIWidget(AutoCropROIWidget):
             )
             curve.setVisible(True)
 
+    def _hit_box_target(self, x, y, edge_tolerance):
+        """Resolve an overlap click without hiding lower/nested rectangles.
+
+        Returns ("select", index) when another box should become active,
+        ("native", selected_index) when the current ROI should handle the click,
+        or ("empty", None) when direct-draw may start.
+        """
+        hits = []
+        for index, box in enumerate(self.boxes):
+            x0, y0, x1, y1 = box
+            if x0 <= x <= x1 and y0 <= y <= y1:
+                edge_distance = min(
+                    abs(x - x0), abs(x - x1),
+                    abs(y - y0), abs(y - y1),
+                )
+                hits.append((index, edge_distance))
+
+        other_edges = [
+            (index, distance)
+            for index, distance in hits
+            if index != self.selected_index and distance <= edge_tolerance
+        ]
+        if other_edges:
+            return "select", min(other_edges, key=lambda item: item[1])[0]
+
+        if any(index == self.selected_index for index, _distance in hits):
+            return "native", self.selected_index
+
+        if hits:
+            target = min(
+                (index for index, _distance in hits),
+                key=lambda index: (
+                    max(1, self.boxes[index][2] - self.boxes[index][0])
+                    * max(1, self.boxes[index][3] - self.boxes[index][1])
+                ),
+            )
+            return "select", target
+        return "empty", None
+
     def eventFilter(self, watched, event):
         if watched is not self.canvas.viewport():
             return super().eventFilter(watched, event)
@@ -212,49 +251,20 @@ class CompositeROIWidget(AutoCropROIWidget):
         if event_type == QEvent.Type.MouseButtonPress:
             if event.button() != Qt.LeftButton or not inside_image:
                 return False
-            hits = []
-            for index, box in enumerate(self.boxes):
-                x0, y0, x1, y1 = box
-                if x0 <= x <= x1 and y0 <= y <= y1:
-                    edge_distance = min(
-                        abs(x - x0), abs(x - x1),
-                        abs(y - y0), abs(y - y1),
-                    )
-                    hits.append((index, edge_distance))
-
             # In overlapping boxes, a visible edge of a non-selected outline
             # must remain clickable even when the selected ROI covers it.
-            # Keep interior dragging of the selected ROI unchanged.
             try:
                 pixel_x, pixel_y = self.view.viewPixelSize()
                 edge_tolerance = max(4.0, 8.0 * max(pixel_x, pixel_y))
             except Exception:
                 edge_tolerance = 8.0
-            other_edges = [
-                (index, distance)
-                for index, distance in hits
-                if index != self.selected_index and distance <= edge_tolerance
-            ]
-            if other_edges:
-                target = min(other_edges, key=lambda item: item[1])[0]
+            action, target = self._hit_box_target(x, y, edge_tolerance)
+            if action == "select":
                 self.boxSelected.emit(target)
                 return True
-
-            if any(index == self.selected_index for index, _distance in hits):
+            if action == "native":
                 # Current ROI keeps its native Auto Crop move/resize path.
                 return False
-            if hits:
-                # No selected ROI under the pointer: prefer the smallest
-                # containing box so nested boxes are reachable.
-                target = min(
-                    (index for index, _distance in hits),
-                    key=lambda index: (
-                        max(1, self.boxes[index][2] - self.boxes[index][0])
-                        * max(1, self.boxes[index][3] - self.boxes[index][1])
-                    ),
-                )
-                self.boxSelected.emit(target)
-                return True
 
             self._drawing = True
             self._draw_start = QPointF(x, y)
