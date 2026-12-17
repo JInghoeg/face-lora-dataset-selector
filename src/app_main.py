@@ -22,7 +22,7 @@ try:
     from PySide6.QtWidgets import QApplication, QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QDialog, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QInputDialog, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QProgressBar, QSpinBox, QSplitter, QTabWidget, QVBoxLayout, QWidget
     import pyqtgraph as pg
     from application import SelectorApplication, SourceOrganizerBlocked, OperationCancelled
-    from application.stable_update import check_stable_release, check_and_prepare, app_version, launch_pending_update
+    from application.stable_update import check_stable_release, check_and_prepare, app_version, qa_version, launch_pending_update
     from core.models import AnalysisFinding, FaceDetection, AISuggestion, ViewSpec, Photo, TextPhoto, view_field_value, photo_matches_filters, derive_eligibility
     from features.ranking import SCALES, YAWS, rank, recommendation_blockers, recommendation_qualified
     from ui.qt import AutoCropROIWidget, AutoCropReviewDialog, BackgroundEnrichmentWorker, CompositeSplitReviewDialog, DatasetListModel, DatasetListView, DatasetViewRow, DuplicateReviewDialog, ImagePreview, ModernThemeController, SettingsPage, SubtitleTab, ThumbnailWorker
@@ -770,7 +770,7 @@ class Window(QMainWindow):
         self.text_cleanup_tab_index=-1
         if self.sub is not None:self.text_cleanup_tab_index=self.tabs.addTab(self.sub,'')
         self.settings_page=SettingsPage(
-            BACKEND.app_settings.stable_auto_check, app_version(APP_DIR),
+            BACKEND.app_settings.stable_auto_check, (f"QA {qa_version(APP_DIR)}" if qa_version(APP_DIR) else app_version(APP_DIR)),
             inference_device=BACKEND.app_settings.inference_device,
             background_enrichment=BACKEND.app_settings.background_enrichment,
             theme=BACKEND.app_settings.theme,
