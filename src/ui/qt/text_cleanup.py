@@ -355,6 +355,7 @@ class SubtitleTab(QWidget):
         layout.setContentsMargins(14, 12, 14, 12)
         layout.setSpacing(10)
         self.setObjectName("TextCleanupTab")
+        self.setAttribute(Qt.WA_StyledBackground, True)
 
         # Header: status only. Dataset-scope actions stay with the review queue
         # so Text Cleanup follows the accepted Auto Crop / Composite grammar.
