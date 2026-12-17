@@ -158,10 +158,17 @@ function Build-DeltaStage([string]$Zip,[string]$Stage) {
   $manifestPath=Join-Path $unpacked 'manifest.json'
   Assert (Test-Path -LiteralPath $manifestPath -PathType Leaf) 'Delta manifest missing.'
   $manifest=Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-  Assert ($manifest.schema -eq 1) 'Unsupported delta manifest schema.'
+  Assert ($manifest.schema -in @(1,2)) 'Unsupported delta manifest schema.'
   Assert ([string]$manifest.target_artifact_id -eq $artifactId) 'Delta target artifact differs from the requested unified candidate.'
   Assert ([string]$manifest.target_commit -eq $artifactSha) 'Delta commit differs from the pinned unified candidate.'
-  Assert ([string]$manifest.base_artifact_id -eq '13578236484') 'Unexpected CPU runtime base.'
+  if ($manifest.schema -eq 2) {
+    Assert (-not [string]::IsNullOrWhiteSpace($QaVersion)) 'Target QA version is required for QA-to-QA delta.'
+    Assert (-not [string]::IsNullOrWhiteSpace($BaseQaVersion)) 'Base QA version is required for QA-to-QA delta.'
+    Assert ([string]$manifest.target_qa_version -eq $QaVersion) 'Delta target QA version differs from requested QA version.'
+    Assert ([string]$manifest.base_qa_version -eq $BaseQaVersion) 'Delta base QA version differs from installed QA version.'
+  } else {
+    Assert ([string]$manifest.base_artifact_id -eq '13578236484') 'Unexpected legacy CPU runtime base.'
+  }
   Assert (@($manifest.base).Count -gt 100 -and @($manifest.target).Count -gt 100) 'Delta manifest has an incomplete runtime inventory.'
   foreach ($entry in @($manifest.base) + @($manifest.target)) {
     [void](SafeRelative ([string]$entry.relative) $unpacked)
@@ -171,8 +178,8 @@ function Build-DeltaStage([string]$Zip,[string]$Stage) {
   foreach ($candidate in @(Get-DeltaCandidates)) {
     if (Test-DeltaBase $candidate $manifest) { $base=$candidate; break }
   }
-  Assert (-not [string]::IsNullOrWhiteSpace($base)) 'No exact compatible CPU QA runtime found on G:. No full package was downloaded. Keep previous QA installs until a compatible base is located.'
-  Write-Host "Reusing exact CPU QA runtime from $base (no model/engine re-download)."
+  Assert (-not [string]::IsNullOrWhiteSpace($base)) 'No exact compatible QA runtime found on G:. No full package was downloaded. Keep the previous QA until a compatible base is located.'
+  Write-Host "Reusing exact QA runtime from $base (no model/engine re-download)."
   $script:deltaBase=$base
   if (Test-Path -LiteralPath $Stage) { Remove-Item -LiteralPath $Stage -Recurse -Force }
   New-Item -ItemType Directory -Force -Path $Stage | Out-Null
