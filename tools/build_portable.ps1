@@ -87,38 +87,16 @@ if (Test-Path -LiteralPath $gateFile) {
 "$version" | Set-Content (Join-Path $portable 'VERSION.txt') -Encoding UTF8
 Write-Host "Portable update identity: $version"
 
-# QA builds have a separate human-test identity. It must never participate in
-# stable-release semantic version comparisons.
+# Human-QA builds carry an independent QA identity. This is deliberately
+# separate from VERSION.txt so stable-release update comparisons never use
+# QA iteration numbers.
 if ($env:FACE_LORA_INCLUDE_QA_VERSION -eq '1') {
     $qaVersionFile = Join-Path $RepoRoot 'QA_VERSION.txt'
     if (-not (Test-Path -LiteralPath $qaVersionFile -PathType Leaf)) {
         throw "QA_VERSION.txt is required for QA Portable builds."
     }
     $qaVersion = (Get-Content -LiteralPath $qaVersionFile -Raw).Trim()
-    if ($qaVersion -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+
-python tools/prepare_bundled_models.py --root (Join-Path $portable "_internal\models") --verify-only
-if ($LASTEXITCODE -ne 0) {
-    throw "Packaged bundled-model verification failed."
-}
-
-@"
-Face LoRA Dataset Selector - Windows x64 Portable
-
-使用方法：
-1. 解压整个 ZIP。
-2. 双击 “Face LoRA Dataset Selector.exe”。
-3. 不需要安装 Python，也不需要 CUDA。
-
-注意：
-- 请不要只把 exe 单独复制出去，_internal 目录也是程序的一部分。
-- Composite Split、Auto Crop ISNetIS 和 MI-GAN 权重已随 Portable 打包并做 SHA-256 校验，不再依赖首次使用联网下载。
-- 程序自身产生的缓存、日志和状态只写入当前 Portable 文件夹；首次启动会只读旧版 AppData 并非破坏性复制历史记录。
-- 训练导出、文字修复和自动裁剪不会覆盖源图片像素。
-- 接受组合图拆分会把原组合图移入 _CompositeSplit_Originals；“整理源文件”会在你确认后真实移动文件位置。
-"@ | Set-Content (Join-Path $portable "使用说明.txt") -Encoding UTF8
-
-Write-Host "Portable build ready: $portable"
-) {
+    if ($qaVersion -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') {
         throw "Invalid QA version: $qaVersion"
     }
     if ($env:FACE_LORA_QA_VERSION -and $env:FACE_LORA_QA_VERSION -ne $qaVersion) {
