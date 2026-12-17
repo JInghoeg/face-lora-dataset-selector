@@ -7,7 +7,7 @@ presentation state and notifies modern UI surfaces.
 from __future__ import annotations
 
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtGui import QPalette
+from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
 
 THEME_PREFERENCES = ("system", "light", "dark")
@@ -53,6 +53,67 @@ def _apply_fluent_theme(resolved):
     setTheme(Theme.DARK if resolved == "dark" else Theme.LIGHT)
 
 
+def _apply_qt_palette(resolved):
+    """Keep legacy/plain Qt widgets on the same resolved theme.
+
+    The v0.4 shell mixes Fluent widgets with older native Qt controls.  Fluent's
+    global theme does not update QApplication.palette(), so a light switch on a
+    dark Windows session otherwise leaves the main shell and plain QWidget
+    surfaces dark.
+    """
+    app = QApplication.instance()
+    if app is None:
+        return
+    dark = resolved == "dark"
+    palette = QPalette()
+    colors = (
+        {
+            QPalette.Window: "#202020",
+            QPalette.WindowText: "#f2f2f2",
+            QPalette.Base: "#191919",
+            QPalette.AlternateBase: "#252525",
+            QPalette.ToolTipBase: "#2b2b2b",
+            QPalette.ToolTipText: "#f2f2f2",
+            QPalette.Text: "#f2f2f2",
+            QPalette.Button: "#2b2b2b",
+            QPalette.ButtonText: "#f2f2f2",
+            QPalette.BrightText: "#ffffff",
+            QPalette.Highlight: "#0f6cbd",
+            QPalette.HighlightedText: "#ffffff",
+            QPalette.PlaceholderText: "#9da5af",
+        }
+        if dark
+        else {
+            QPalette.Window: "#f5f7fa",
+            QPalette.WindowText: "#1f2328",
+            QPalette.Base: "#ffffff",
+            QPalette.AlternateBase: "#f1f4f7",
+            QPalette.ToolTipBase: "#ffffff",
+            QPalette.ToolTipText: "#1f2328",
+            QPalette.Text: "#1f2328",
+            QPalette.Button: "#f3f5f7",
+            QPalette.ButtonText: "#1f2328",
+            QPalette.BrightText: "#000000",
+            QPalette.Highlight: "#0f6cbd",
+            QPalette.HighlightedText: "#ffffff",
+            QPalette.PlaceholderText: "#697582",
+        }
+    )
+    for role, value in colors.items():
+        palette.setColor(role, QColor(value))
+    palette.setColor(
+        QPalette.Disabled,
+        QPalette.Text,
+        QColor("#71767d" if dark else "#8a929d"),
+    )
+    palette.setColor(
+        QPalette.Disabled,
+        QPalette.ButtonText,
+        QColor("#71767d" if dark else "#8a929d"),
+    )
+    app.setPalette(palette)
+
+
 class ModernThemeController(QObject):
     """One runtime theme source for all modernized UI surfaces."""
 
@@ -66,6 +127,7 @@ class ModernThemeController(QObject):
         self._resolved = self._resolve()
         self._connect_system_scheme()
         _apply_fluent_theme(self._resolved)
+        _apply_qt_palette(self._resolved)
 
     @property
     def preference(self):
@@ -102,6 +164,7 @@ class ModernThemeController(QObject):
     def _refresh_resolved(self):
         resolved = self._resolve()
         _apply_fluent_theme(resolved)
+        _apply_qt_palette(resolved)
         if resolved == self._resolved:
             return
         self._resolved = resolved
