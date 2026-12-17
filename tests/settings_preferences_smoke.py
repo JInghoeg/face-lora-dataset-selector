@@ -46,11 +46,13 @@ def test():
         updated = service.update(
             inference_device="cpu", theme="system",
             background_enrichment=True, stable_auto_check=True,
+            last_dataset_folder=r"G:\datasets\Kinian",
         )
         assert updated.inference_device == "cpu"
         assert updated.theme == "system"
         assert updated.background_enrichment
         assert updated.stable_auto_check
+        assert updated.last_dataset_folder == r"G:\datasets\Kinian"
         assert "stable_auto_update" not in json.loads(target.read_text())
         reloaded = module.SettingsService(FileStore(target)).current
         assert reloaded == updated, "Settings did not persist across restart"
@@ -58,6 +60,7 @@ def test():
         invalid = module.AppSettings.from_dict({"inference_device":"invalid","theme":"invalid"})
         assert invalid.inference_device == "auto"
         assert invalid.theme == "system"
+        assert invalid.last_dataset_folder == ""
         assert list(Path(directory).rglob("*")) == [
             target.parent,
             target,
