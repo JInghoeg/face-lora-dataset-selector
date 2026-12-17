@@ -163,6 +163,7 @@ class CompositeROIWidget(AutoCropROIWidget):
     def _ensure_outlines(self, count):
         while len(self._other_outlines) < count:
             curve = pg.PlotCurveItem([], [])
+            curve.setZValue(20)
             self.view.addItem(curve)
             self._other_outlines.append(curve)
         while len(self._other_outlines) > count:
@@ -211,14 +212,50 @@ class CompositeROIWidget(AutoCropROIWidget):
         if event_type == QEvent.Type.MouseButtonPress:
             if event.button() != Qt.LeftButton or not inside_image:
                 return False
+            hits = []
             for index, box in enumerate(self.boxes):
                 x0, y0, x1, y1 = box
                 if x0 <= x <= x1 and y0 <= y <= y1:
-                    if index != self.selected_index:
-                        self.boxSelected.emit(index)
-                        return True
-                    # Current ROI keeps its native Auto Crop move/resize path.
-                    return False
+                    edge_distance = min(
+                        abs(x - x0), abs(x - x1),
+                        abs(y - y0), abs(y - y1),
+                    )
+                    hits.append((index, edge_distance))
+
+            # In overlapping boxes, a visible edge of a non-selected outline
+            # must remain clickable even when the selected ROI covers it.
+            # Keep interior dragging of the selected ROI unchanged.
+            try:
+                pixel_x, pixel_y = self.view.viewPixelSize()
+                edge_tolerance = max(4.0, 8.0 * max(pixel_x, pixel_y))
+            except Exception:
+                edge_tolerance = 8.0
+            other_edges = [
+                (index, distance)
+                for index, distance in hits
+                if index != self.selected_index and distance <= edge_tolerance
+            ]
+            if other_edges:
+                target = min(other_edges, key=lambda item: item[1])[0]
+                self.boxSelected.emit(target)
+                return True
+
+            if any(index == self.selected_index for index, _distance in hits):
+                # Current ROI keeps its native Auto Crop move/resize path.
+                return False
+            if hits:
+                # No selected ROI under the pointer: prefer the smallest
+                # containing box so nested boxes are reachable.
+                target = min(
+                    (index for index, _distance in hits),
+                    key=lambda index: (
+                        max(1, self.boxes[index][2] - self.boxes[index][0])
+                        * max(1, self.boxes[index][3] - self.boxes[index][1])
+                    ),
+                )
+                self.boxSelected.emit(target)
+                return True
+
             self._drawing = True
             self._draw_start = QPointF(x, y)
             self._draw_current = QPointF(x, y)
@@ -772,15 +809,15 @@ class CompositeSplitReviewDialog(QDialog):
         dark = self._preferred_theme == "dark"
         palette = (
             {
-                "accepted": QColor("#23382b"),
-                "pending": QColor("#3a3020"),
-                "rejected": QColor("#3a2428"),
+                "accepted": QColor("#18452d"),
+                "pending": QColor("#4a3512"),
+                "rejected": QColor("#4b242a"),
             }
             if dark
             else {
-                "accepted": QColor("#dcefe2"),
-                "pending": QColor("#ffe8bd"),
-                "rejected": QColor("#efd6d8"),
+                "accepted": QColor("#d8f3df"),
+                "pending": QColor("#fff0c2"),
+                "rejected": QColor("#f9d7da"),
             }
         )
         for row in range(self.items.count()):
@@ -1112,8 +1149,15 @@ class CompositeSplitReviewDialog(QDialog):
                     [True] * len(proposal.output_boxes),
                 )
             )
-            if not self.accept_materialized(record, keep):
-                return
+            self.accept_button.setEnabled(False)
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            QApplication.processEvents()
+            try:
+                if not self.accept_materialized(record, keep):
+                    return
+            finally:
+                QApplication.restoreOverrideCursor()
+                self.accept_button.setEnabled(True)
             self.records.pop(self.current)
             self.changed()
             self.current = -1
@@ -1211,6 +1255,7 @@ class CompositeSplitReviewDialog(QDialog):
                 "QListWidget#CompositeCandidateList,"
                 "QListWidget#CompositeOutputGrid {"
                 "background:transparent; border:none; outline:none; }"
+                "QListWidget#CompositeCandidateList { selection-background-color:transparent; }"
                 "QListWidget#CompositeCandidateList::item {"
                 "border:1px solid #3f4448; border-radius:8px;"
                 "padding:5px; margin:2px; }"
@@ -1231,6 +1276,7 @@ class CompositeSplitReviewDialog(QDialog):
                 "QListWidget#CompositeCandidateList,"
                 "QListWidget#CompositeOutputGrid {"
                 "background:transparent; border:none; outline:none; }"
+                "QListWidget#CompositeCandidateList { selection-background-color:transparent; }"
                 "QListWidget#CompositeCandidateList::item {"
                 "border:1px solid #d6dbe1; border-radius:8px;"
                 "padding:5px; margin:2px; }"
