@@ -8,7 +8,7 @@ import sys
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtGui import QFont, QFontDatabase
+from PySide6.QtGui import QFont, QFontDatabase, QPalette
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -61,6 +61,11 @@ def render(out_dir: Path):
         controller.set_preference(theme)
         QTest.qWait(280)
         pump(app)
+        window_lightness = app.palette().color(QPalette.Window).lightness()
+        if theme == "light":
+            assert window_lightness >= 180, window_lightness
+        else:
+            assert window_lightness < 128, window_lightness
         page.updates.set_status(
             "available", latest="v0.4.1", download_bytes=35_000_000
         )
