@@ -78,6 +78,11 @@ def check_main():
             path = app / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
+        # QA build identity is independent from stable VERSION.txt and must
+        # never make a development/stable updater compare against QA numbers.
+        (app / "QA_VERSION.txt").write_text("v0.4.1\n", encoding="utf-8")
+        assert updater.app_version(app) == "v0.4.0"
+        assert updater.qa_version(app) == "v0.4.1"
         # Real state from v0.3.1 / user dataset must never change.
         saved = app / "_userdata" / "cache" / "my-dataset.json"
         saved.parent.mkdir(parents=True)
