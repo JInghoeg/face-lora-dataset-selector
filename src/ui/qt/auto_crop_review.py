@@ -539,7 +539,9 @@ class AutoCropReviewDialog(QDialog):
         self.items.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.items.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.items.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        self.items.itemClicked.connect(self.show_item)
+        self.items.currentItemChanged.connect(
+            lambda current, _previous: self.show_item(current)
+        )
         film_layout.addWidget(self.items)
 
         self.main_splitter = QSplitter(Qt.Vertical)
@@ -599,7 +601,9 @@ class AutoCropReviewDialog(QDialog):
         split = QSplitter(Qt.Horizontal)
         self.items = QListWidget()
         self.items.setMinimumWidth(330)
-        self.items.itemClicked.connect(self.show_item)
+        self.items.currentItemChanged.connect(
+            lambda current, _previous: self.show_item(current)
+        )
         split.addWidget(self.items)
 
         right = QWidget()
@@ -700,6 +704,8 @@ class AutoCropReviewDialog(QDialog):
         self._update_theme_tooltip()
 
     def _refresh_translated_dynamic_text(self):
+        self._apply_filmstrip_state_colors()
+
         total = len(self.records)
         if self.film_count is not None:
             self.film_count.setText(
@@ -771,6 +777,29 @@ class AutoCropReviewDialog(QDialog):
         if len(name) > 20:
             name = name[:17] + "…"
         return f"{state}{edited}\n{name}"
+
+    def _apply_filmstrip_state_colors(self):
+        dark = self._preferred_theme == "dark"
+        palette = (
+            {
+                "accepted": QColor("#18452d"),
+                "keep_original": QColor("#24364f"),
+                "pending": QColor("#4a3512"),
+            }
+            if dark
+            else {
+                "accepted": QColor("#d8f3df"),
+                "keep_original": QColor("#dce9f8"),
+                "pending": QColor("#fff0c2"),
+            }
+        )
+        for row in range(self.items.count()):
+            item = self.items.item(row)
+            sample_id = item.data(Qt.UserRole)
+            _index, record = self._record_by_id(sample_id)
+            proposal = self.backend.auto_crop_proposal(record) if record else None
+            state = getattr(proposal, "decision", "pending") if proposal else "pending"
+            item.setData(Qt.BackgroundRole, palette.get(state, palette["pending"]))
 
     def label(self, record):
         proposal = self.backend.auto_crop_proposal(record)
@@ -941,6 +970,7 @@ class AutoCropReviewDialog(QDialog):
             else:
                 item.setText(self.label(record))
             item.setToolTip(self.label(record))
+            self._apply_filmstrip_state_colors()
             return
 
     def update_crop_preview(self, box):
@@ -1162,6 +1192,7 @@ class AutoCropReviewDialog(QDialog):
                 self._update_theme_tooltip()
 
         self.roi_preview.set_theme(dark)
+        self._apply_filmstrip_state_colors()
 
         # SimpleCardWidget uses a translucent animated background.  When it is
         # embedded in a plain QDialog (rather than FluentWindow), explicitly
@@ -1190,7 +1221,7 @@ class AutoCropReviewDialog(QDialog):
                 "QListWidget#AutoCropFilmstrip::item:hover { "
                 "background:rgba(255,255,255,18); }"
                 "QListWidget#AutoCropFilmstrip::item:selected { "
-                "background:rgba(96,205,255,34); border:1px solid #60cdff; }"
+                "border:2px solid #60cdff; }"
                 "QListWidget#AutoCropFilmstrip QScrollBar:vertical { "
                 "background:#202020; width:10px; margin:2px 1px 2px 1px; "
                 "border:none; }"
@@ -1223,7 +1254,7 @@ class AutoCropReviewDialog(QDialog):
                 "QListWidget#AutoCropFilmstrip::item:hover { "
                 "background:rgba(0,0,0,10); }"
                 "QListWidget#AutoCropFilmstrip::item:selected { "
-                "background:rgba(0,120,212,24); border:1px solid #0078d4; }"
+                "border:2px solid #0078d4; }"
                 "QListWidget#AutoCropFilmstrip QScrollBar:vertical { "
                 "background:#f3f3f3; width:10px; margin:2px 1px 2px 1px; "
                 "border:none; }"
