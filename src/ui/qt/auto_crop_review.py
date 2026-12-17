@@ -847,6 +847,7 @@ class AutoCropReviewDialog(QDialog):
         finally:
             self.items.blockSignals(False)
 
+        self._apply_filmstrip_state_colors()
         total = len(self.records)
         if self.film_count is not None:
             self.film_count.setText(
