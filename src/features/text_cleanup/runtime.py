@@ -11,6 +11,7 @@ import onnxruntime as ort
 from infrastructure.inference_runtime import (
     create_ort_session,
     inference_runtime_generation,
+    run_ort_session,
 )
 from infrastructure.model_download import ModelSpec, ensure_model
 from infrastructure.runtime_tuning import configure_ort_cpu_options
@@ -110,7 +111,7 @@ class MIRepair:
                     known[None, None]
                 ),
             }
-            output = self.session.run(None, feeds)[0][0]
+            output = run_ort_session(self.session, None, feeds)[0][0]
             if output.shape[0] == 3:
                 output = output.transpose(1, 2, 0)
             fixed = cv2.cvtColor(output, cv2.COLOR_RGB2BGR)

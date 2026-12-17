@@ -73,6 +73,39 @@ Copy-Item "LICENSE" $portable -Force
 Copy-Item "THIRD_PARTY_NOTICES.md" $portable -Force
 Copy-Item "THIRD_PARTY_MODEL_LICENSES.md" $portable -Force
 
+# Version comes ONLY from an explicitly approved human-QA release gate.
+# Ordinary development/QA builds are never advertised as stable.
+$version = 'v0.4.0-dev'
+$gateFile = Join-Path $RepoRoot '.project\release_gate.json'
+if (Test-Path -LiteralPath $gateFile) {
+    $gate = Get-Content -LiteralPath $gateFile -Raw | ConvertFrom-Json
+    if ($gate.status -eq 'APPROVED' -and $gate.human_qa -eq 'PASS' -and
+        [string]$gate.version -match '^v[0-9]+\.[0-9]+\.[0-9]+$') {
+        $version = [string]$gate.version
+    }
+}
+"$version" | Set-Content (Join-Path $portable 'VERSION.txt') -Encoding UTF8
+Write-Host "Portable update identity: $version"
+
+# Human-QA builds carry an independent QA identity. This is deliberately
+# separate from VERSION.txt so stable-release update comparisons never use
+# QA iteration numbers.
+if ($env:FACE_LORA_INCLUDE_QA_VERSION -eq '1') {
+    $qaVersionFile = Join-Path $RepoRoot 'QA_VERSION.txt'
+    if (-not (Test-Path -LiteralPath $qaVersionFile -PathType Leaf)) {
+        throw "QA_VERSION.txt is required for QA Portable builds."
+    }
+    $qaVersion = (Get-Content -LiteralPath $qaVersionFile -Raw).Trim()
+    if ($qaVersion -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') {
+        throw "Invalid QA version: $qaVersion"
+    }
+    if ($env:FACE_LORA_QA_VERSION -and $env:FACE_LORA_QA_VERSION -ne $qaVersion) {
+        throw "QA version mismatch: env=$($env:FACE_LORA_QA_VERSION), file=$qaVersion"
+    }
+    "$qaVersion" | Set-Content (Join-Path $portable 'QA_VERSION.txt') -Encoding UTF8
+    Write-Host "Portable QA identity: $qaVersion"
+}
+
 python tools/prepare_bundled_models.py --root (Join-Path $portable "_internal\models") --verify-only
 if ($LASTEXITCODE -ne 0) {
     throw "Packaged bundled-model verification failed."

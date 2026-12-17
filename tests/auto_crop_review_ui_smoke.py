@@ -20,11 +20,13 @@ if str(ROOT) not in sys.path:
 from PIL import Image, ImageDraw
 from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QFont, QFontDatabase, QWheelEvent
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QListView
 
 import app
 from core.models import Photo
 from features.auto_crop.service import AutoCropProposal, FEATURE_KEY, PROPOSAL_VERSION
+from ui.qt.modern_theme import ModernThemeController
 
 
 def make_image(path: Path, seed: int):
@@ -245,11 +247,13 @@ def main():
         cache = root / "thumbs"
         changed = []
 
+        theme = ModernThemeController("light")
         dialog = app.AutoCropReviewDialog(
             app.BACKEND,
             records,
             lambda: changed.append(True),
             cache,
+            theme_controller=theme,
         )
         dialog.show()
         qapp.processEvents()
@@ -263,6 +267,22 @@ def main():
         assert dialog.theme_button is not None
 
         wait_thumbnails(qapp, dialog)
+
+        # HUMAN-QA regression: Left/Right must work immediately after opening,
+        # before any thumbnail click gives the Filmstrip focus.
+        assert dialog.items.hasFocus()
+        assert dialog.items.currentRow() == 0
+        first_id = dialog.items.item(0).data(Qt.UserRole)
+        second_id = dialog.items.item(1).data(Qt.UserRole)
+        assert dialog.current_sample_id == first_id
+        QTest.keyClick(dialog.items, Qt.Key_Right)
+        qapp.processEvents()
+        assert dialog.items.currentRow() == 1
+        assert dialog.current_sample_id == second_id
+        QTest.keyClick(dialog.items, Qt.Key_Left)
+        qapp.processEvents()
+        assert dialog.items.currentRow() == 0
+        assert dialog.current_sample_id == first_id
 
         # Native-lifetime regression: candidate navigation must reuse the same
         # RectROI and the same 8 pyqtgraph Handle wrappers. Recreating handles
@@ -300,6 +320,25 @@ def main():
         assert dialog.current_sample_id == expected_id
         assert dialog.records[dialog.current].sample_id == expected_id
 
+        # HUMAN-QA regression: keyboard/current-row navigation must update the
+        # large preview too, not only the highlighted thumbnail.
+        third = dialog.items.item(2)
+        expected_third = third.data(Qt.UserRole)
+        dialog.items.setCurrentRow(2)
+        qapp.processEvents()
+        assert dialog.current_sample_id == expected_third
+        assert dialog.records[dialog.current].sample_id == expected_third
+
+        # Pending / accepted / keep-original must stay visibly distinct even
+        # when one item is the current selection.
+        state_colors = {}
+        for row in range(3):
+            item = dialog.items.item(row)
+            record = dialog.records[row]
+            decision = app.BACKEND.auto_crop_proposal(record).decision
+            state_colors[decision] = item.data(Qt.BackgroundRole).name()
+        assert len(set(state_colors.values())) == 3, state_colors
+
         verify_roi(qapp, dialog)
 
         # Capture real production light mode.
@@ -315,6 +354,8 @@ def main():
         # backgrounds animate for ~120 ms, so capture only after the transition.
         dialog.toggle_theme()
         qapp.processEvents()
+        assert theme.preference == "dark"
+        assert theme.resolved == "dark"
         time.sleep(0.22)
         qapp.processEvents()
         assert dialog._preferred_theme == "dark"

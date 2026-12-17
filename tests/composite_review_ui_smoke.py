@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from ui.qt.composite_split_review import CompositeSplitReviewDialog
+from ui.qt.modern_theme import ModernThemeController
 
 
 @dataclass
@@ -142,6 +143,7 @@ def build_dialog(root: Path):
             manual=True,
         )
 
+    theme = ModernThemeController("light")
     dialog = CompositeSplitReviewDialog(
         backend,
         rs,
@@ -150,7 +152,9 @@ def build_dialog(root: Path):
         root / "thumbs",
         focus_record=rs[1],
         redetect_current=redetect,
+        theme_controller=theme,
     )
+    dialog._smoke_theme_controller = theme
     return dialog, rs, changed, materialized
 
 
@@ -162,6 +166,14 @@ def assert_core_interactions():
         pump(app)
 
         assert dialog.current == 1
+        assert dialog._smoke_theme_controller.preference == "light"
+        dialog.toggle_theme()
+        pump(app)
+        assert dialog._smoke_theme_controller.preference == "dark"
+        assert dialog._preferred_theme == "dark"
+        dialog._smoke_theme_controller.set_preference("light")
+        pump(app)
+        assert dialog._preferred_theme == "light"
         assert dialog.redetect_button.isVisible()
         assert dialog.reset_button.isVisible() and dialog.reset_button.isEnabled()
         assert dialog.delete_button.isVisible() and dialog.delete_button.isEnabled()
@@ -172,6 +184,37 @@ def assert_core_interactions():
         pump(app)
         assert dialog.selected_box == 1
         assert dialog.outputs.currentRow() == 1
+
+        # HUMAN-QA regression: the selected ROI and its handles stay above
+        # overlapping outlines and own a press on the selected edge. A clearly
+        # exposed edge of another box must still remain selectable.
+        preview = dialog.roi_preview
+        assert preview._other_outlines
+        assert all(
+            preview.roi.zValue() > outline.zValue()
+            for outline in preview._other_outlines
+        )
+        preview.boxes = [
+            [100, 100, 520, 520],
+            [518, 280, 760, 720],
+        ]
+        preview.selected_index = 0
+        assert preview._hit_box_target(519, 400, 8.0) == ("native", 0)
+        preview.boxes = [
+            [100, 100, 520, 520],
+            [300, 280, 760, 720],
+        ]
+        assert preview._hit_box_target(301, 400, 8.0) == ("select", 1)
+        assert preview._hit_box_target(380, 380, 8.0) == ("native", 0)
+        preview.selected_index = -1
+        preview.boxes = [
+            [100, 100, 800, 800],
+            [250, 250, 500, 500],
+        ]
+        assert preview._hit_box_target(350, 350, 8.0) == ("select", 1)
+        # Restore production state before the remaining edit tests.
+        dialog.select_box(1)
+        pump(app)
 
         # Reset only the selected box to its own baseline.
         p = rs[1].composite_proposal

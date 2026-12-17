@@ -1,0 +1,152 @@
+name: Versioned QA Auto Delta
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "QA_VERSION.txt"
+      - "QA_BASE.json"
+      - "tools/build-qa-delta.ps1"
+      - "tools/qa-unified-v04.ps1"
+      - ".github/workflows/qa-versioned-auto-delta.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  versioned-delta:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve QA base and target artifact
+        id: qa
+        shell: pwsh
+        run: |
+          $base = Get-Content -LiteralPath "QA_BASE.json" -Raw | ConvertFrom-Json
+          $targetVersion = (Get-Content -LiteralPath "QA_VERSION.txt" -Raw).Trim()
+          if ($base.qa_version -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw "Invalid base QA version." }
+          if ($targetVersion -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw "Invalid target QA version." }
+          if ($base.qa_version -eq $targetVersion) { throw "Base and target QA versions must differ." }
+          $targetName = "face-lora-$targetVersion-unified-directml"
+          $targetArtifact = $null
+          for ($attempt=1; $attempt -le 80 -and $null -eq $targetArtifact; $attempt++) {
+            $result = gh api "repos/JInghoeg/face-lora-dataset-selector/actions/artifacts?name=$targetName&per_page=100" | ConvertFrom-Json
+            $targetArtifact = @($result.artifacts | Where-Object { -not $_.expired } | Sort-Object created_at -Descending) | Select-Object -First 1
+            if ($null -eq $targetArtifact) { Start-Sleep -Seconds 15 }
+          }
+          if ($null -eq $targetArtifact) { throw "No non-expired target QA artifact found: $targetName" }
+          "base_version=$($base.qa_version)" | Out-File $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "base_artifact_id=$($base.artifact_id)" | Out-File $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "base_run_id=$($base.run_id)" | Out-File $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "base_commit=$($base.commit)" | Out-File $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "base_name=$($base.artifact_name)" | Out-File $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "target_version=$targetVersion" | Out-File $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "target_artifact_id=$($targetArtifact.id)" | Out-File $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "target_run_id=$($targetArtifact.workflow_run.id)" | Out-File $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "target_commit=$($targetArtifact.workflow_run.head_sha)" | Out-File $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "target_name=$targetName" | Out-File $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Host "QA delta: $($base.qa_version) [$($base.artifact_id)] -> $targetVersion [$($targetArtifact.id)]"
+
+      - name: Download exact QA artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path base-artifact,target-artifact | Out-Null
+          gh run download "${{ steps.qa.outputs.base_run_id }}" --repo JInghoeg/face-lora-dataset-selector --name "${{ steps.qa.outputs.base_name }}" --dir base-artifact
+          if ($LASTEXITCODE -ne 0) { throw "Base artifact download failed." }
+          gh run download "${{ steps.qa.outputs.target_run_id }}" --repo JInghoeg/face-lora-dataset-selector --name "${{ steps.qa.outputs.target_name }}" --dir target-artifact
+          if ($LASTEXITCODE -ne 0) { throw "Target artifact download failed." }
+          $baseZip=Get-ChildItem base-artifact -Recurse -File -Filter '*Portable.zip' | Select-Object -First 1
+          $targetZip=Get-ChildItem target-artifact -Recurse -File -Filter '*Portable.zip' | Select-Object -First 1
+          if ($null -eq $baseZip -or $null -eq $targetZip) { throw "Portable ZIP missing." }
+          foreach ($zip in @($baseZip,$targetZip)) {
+            $sidecar="$($zip.FullName).sha256"
+            if (-not (Test-Path -LiteralPath $sidecar)) { throw "Portable SHA sidecar missing." }
+            $expected=((Get-Content -LiteralPath $sidecar -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+            $actual=(Get-FileHash -LiteralPath $zip.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $expected) { throw "Portable checksum mismatch: $($zip.FullName)" }
+          }
+          Expand-Archive -LiteralPath $baseZip.FullName -DestinationPath base
+          Expand-Archive -LiteralPath $targetZip.FullName -DestinationPath target
+
+      - name: Build schema-2 QA delta
+        shell: pwsh
+        run: |
+          $baseVersion="${{ steps.qa.outputs.base_version }}"
+          $targetVersion="${{ steps.qa.outputs.target_version }}"
+          .\tools\build-qa-delta.ps1 `
+            -BaseRoot "base\Face-LoRA-Dataset-Selector" `
+            -TargetRoot "target\Face-LoRA-Dataset-Selector" `
+            -OutputRoot qa-directml-delta `
+            -BaseQaVersion $baseVersion `
+            -TargetQaVersion $targetVersion `
+            -BaseArtifactId "${{ steps.qa.outputs.base_artifact_id }}" `
+            -TargetArtifactId "${{ steps.qa.outputs.target_artifact_id }}" `
+            -BaseCommit "${{ steps.qa.outputs.base_commit }}" `
+            -TargetCommit "${{ steps.qa.outputs.target_commit }}"
+          $name="$baseVersion-to-$targetVersion-directml.zip"
+          Compress-Archive -Path "qa-directml-delta\*" -DestinationPath $name -CompressionLevel Optimal -Force
+          $sha=(Get-FileHash -LiteralPath $name -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sha  $name" | Set-Content "$name.sha256" -Encoding ascii
+          $manifest=Get-Content "qa-directml-delta\manifest.json" -Raw | ConvertFrom-Json
+          if ($manifest.schema -ne 2) { throw "Expected schema 2." }
+          if ($manifest.base_qa_version -ne $baseVersion -or $manifest.target_qa_version -ne $targetVersion) { throw "QA version identity mismatch." }
+          if ($manifest.base_artifact_id -ne "${{ steps.qa.outputs.base_artifact_id }}" -or $manifest.target_artifact_id -ne "${{ steps.qa.outputs.target_artifact_id }}") { throw "Artifact identity mismatch." }
+          $models=@($manifest.changed | Where-Object { $_ -like '_internal\models\*' })
+          Write-Host "Delta ZIP: $([math]::Round((Get-Item $name).Length/1MB,2)) MiB; changed=$(@($manifest.changed).Count); model_changes=$($models.Count)"
+
+      - name: Verify in-place QA upgrade and preserved userdata
+        shell: pwsh
+        run: |
+          $baseVersion="${{ steps.qa.outputs.base_version }}"
+          $targetVersion="${{ steps.qa.outputs.target_version }}"
+          $fixture=Join-Path $env:RUNNER_TEMP 'QaVersionedDeltaFixture'
+          $root=Join-Path $fixture 'QA'
+          $app=Join-Path $root 'app'
+          $old=Join-Path $fixture 'Face-LoRA-Dataset-Selector-v0.3.1'
+          New-Item -ItemType Directory -Force -Path $root,$old | Out-Null
+          'Unified v0.4 QA only' | Set-Content -LiteralPath (Join-Path $root '.face-lora-v04-unified-qa') -Encoding utf8
+          Copy-Item -LiteralPath "base\Face-LoRA-Dataset-Selector" -Destination $app -Recurse
+          Set-Content -LiteralPath (Join-Path $app '.unified-qa-artifact-id') -Value "${{ steps.qa.outputs.base_artifact_id }}" -Encoding utf8
+          if ($baseVersion -eq 'v0.4.0') { Remove-Item -LiteralPath (Join-Path $app 'QA_VERSION.txt') -Force -ErrorAction SilentlyContinue }
+          $cache=Join-Path $app '_userdata\cache'
+          New-Item -ItemType Directory -Force -Path $cache | Out-Null
+          '{"version":3,"analysis_version":4,"records":[{"path":"G:\\dataset\\Kinian.jpg","manual_status":"推荐","status":"推荐"}]}' | Set-Content -LiteralPath (Join-Path $cache 'current.json') -Encoding utf8
+          $before=(Get-FileHash -LiteralPath (Join-Path $cache 'current.json') -Algorithm SHA256).Hash
+          $oldCache=Join-Path $old '_userdata\cache'
+          New-Item -ItemType Directory -Force -Path $oldCache | Out-Null
+          Copy-Item -LiteralPath (Join-Path $app 'Face LoRA Dataset Selector.exe') -Destination (Join-Path $old 'Face LoRA Dataset Selector.exe')
+          '{"version":3,"analysis_version":4,"records":[]}' | Set-Content -LiteralPath (Join-Path $oldCache 'old.json') -Encoding utf8
+          $delta="$baseVersion-to-$targetVersion-directml.zip"
+          & pwsh -NoProfile -File .\tools\qa-unified-v04.ps1 `
+            -Root $root `
+            -OldRoot $old `
+            -LocalDeltaZip $delta `
+            -ArtifactId "${{ steps.qa.outputs.target_artifact_id }}" `
+            -ArtifactCommit "${{ steps.qa.outputs.target_commit }}" `
+            -QaVersion $targetVersion `
+            -BaseQaVersion $baseVersion `
+            -PrepareOnly `
+            -CiFixture
+          if ($LASTEXITCODE -ne 0) { throw "QA-to-QA delta installation failed." }
+          $report=Get-Content (Join-Path $root 'QA_REPORT.json') -Raw | ConvertFrom-Json
+          if ($report.status -ne 'prepared' -or $report.mode -ne 'verified-qa-to-qa-delta') { throw "QA-to-QA mode not verified." }
+          $after=(Get-FileHash -LiteralPath (Join-Path $cache 'current.json') -Algorithm SHA256).Hash
+          if ($before -ne $after) { throw "Existing QA userdata changed." }
+          if ((Get-Content -LiteralPath (Join-Path $app 'QA_VERSION.txt') -Raw).Trim() -ne $targetVersion) { throw "QA version did not upgrade." }
+          if ((Get-Content -LiteralPath (Join-Path $app '.unified-qa-artifact-id') -Raw).Trim() -ne "${{ steps.qa.outputs.target_artifact_id }}") { throw "Artifact marker did not upgrade." }
+          Write-Host 'Versioned QA delta installation + userdata preservation PASS'
+
+      - name: Upload versioned QA delta
+        uses: actions/upload-artifact@v4
+        with:
+          name: face-lora-${{ steps.qa.outputs.base_version }}-to-${{ steps.qa.outputs.target_version }}-directml-delta
+          path: |
+            ${{ steps.qa.outputs.base_version }}-to-${{ steps.qa.outputs.target_version }}-directml.zip
+            ${{ steps.qa.outputs.base_version }}-to-${{ steps.qa.outputs.target_version }}-directml.zip.sha256
+          if-no-files-found: error

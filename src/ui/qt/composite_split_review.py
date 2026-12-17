@@ -100,8 +100,12 @@ class CompositeROIWidget(AutoCropROIWidget):
             pen=pg.mkPen("#60cdff", width=2, style=Qt.DashLine),
         )
         self.view.addItem(self._draft)
+        self._draft.setZValue(40)
         self._draft.setVisible(False)
         self.roi.setPen(pg.mkPen("#60cdff", width=3))
+        # Non-selected outlines remain visible/clickable at z=20, but the
+        # active ROI and its handles must always render above them.
+        self.roi.setZValue(30)
         self.canvas.viewport().installEventFilter(self)
 
     def set_theme(self, dark):
@@ -163,6 +167,7 @@ class CompositeROIWidget(AutoCropROIWidget):
     def _ensure_outlines(self, count):
         while len(self._other_outlines) < count:
             curve = pg.PlotCurveItem([], [])
+            curve.setZValue(20)
             self.view.addItem(curve)
             self._other_outlines.append(curve)
         while len(self._other_outlines) > count:
@@ -186,6 +191,59 @@ class CompositeROIWidget(AutoCropROIWidget):
                 [y0, y0, y1, y1, y0],
             )
             curve.setVisible(True)
+
+    def _hit_box_target(self, x, y, edge_tolerance):
+        """Resolve an overlap click without hiding lower/nested rectangles.
+
+        Returns ("select", index) when another box should become active,
+        ("native", selected_index) when the current ROI should handle the click,
+        or ("empty", None) when direct-draw may start.
+        """
+        hits = []
+        for index, box in enumerate(self.boxes):
+            x0, y0, x1, y1 = box
+            if x0 <= x <= x1 and y0 <= y <= y1:
+                edge_distance = min(
+                    abs(x - x0), abs(x - x1),
+                    abs(y - y0), abs(y - y1),
+                )
+                hits.append((index, edge_distance))
+
+        selected_hit = next(
+            (
+                (index, distance)
+                for index, distance in hits
+                if index == self.selected_index
+            ),
+            None,
+        )
+        # Active ROI edges/handles own the gesture. Previously another box edge
+        # was checked first, so a resize handle inside an overlap could switch
+        # selection mid-press instead of resizing the already-selected box.
+        if selected_hit is not None and selected_hit[1] <= edge_tolerance:
+            return "native", self.selected_index
+
+        other_edges = [
+            (index, distance)
+            for index, distance in hits
+            if index != self.selected_index and distance <= edge_tolerance
+        ]
+        if other_edges:
+            return "select", min(other_edges, key=lambda item: item[1])[0]
+
+        if selected_hit is not None:
+            return "native", self.selected_index
+
+        if hits:
+            target = min(
+                (index for index, _distance in hits),
+                key=lambda index: (
+                    max(1, self.boxes[index][2] - self.boxes[index][0])
+                    * max(1, self.boxes[index][3] - self.boxes[index][1])
+                ),
+            )
+            return "select", target
+        return "empty", None
 
     def eventFilter(self, watched, event):
         if watched is not self.canvas.viewport():
@@ -211,14 +269,21 @@ class CompositeROIWidget(AutoCropROIWidget):
         if event_type == QEvent.Type.MouseButtonPress:
             if event.button() != Qt.LeftButton or not inside_image:
                 return False
-            for index, box in enumerate(self.boxes):
-                x0, y0, x1, y1 = box
-                if x0 <= x <= x1 and y0 <= y <= y1:
-                    if index != self.selected_index:
-                        self.boxSelected.emit(index)
-                        return True
-                    # Current ROI keeps its native Auto Crop move/resize path.
-                    return False
+            # In overlapping boxes, a visible edge of a non-selected outline
+            # must remain clickable even when the selected ROI covers it.
+            try:
+                pixel_x, pixel_y = self.view.viewPixelSize()
+                edge_tolerance = max(4.0, 8.0 * max(pixel_x, pixel_y))
+            except Exception:
+                edge_tolerance = 8.0
+            action, target = self._hit_box_target(x, y, edge_tolerance)
+            if action == "select":
+                self.boxSelected.emit(target)
+                return True
+            if action == "native":
+                # Current ROI keeps its native Auto Crop move/resize path.
+                return False
+
             self._drawing = True
             self._draw_start = QPointF(x, y)
             self._draw_current = QPointF(x, y)
@@ -344,6 +409,7 @@ class CompositeSplitReviewDialog(QDialog):
         event_logger=None,
         focus_record=None,
         redetect_current=None,
+        theme_controller=None,
     ):
         super().__init__(parent)
         self.backend = backend
@@ -368,9 +434,17 @@ class CompositeSplitReviewDialog(QDialog):
         self.output_keep = {}
         self._window_drag_offset = None
         self._fluent = _load_fluent()
+        self._theme_controller = theme_controller
         self._initial_global_dark = (
             bool(self._fluent["isDarkTheme"]()) if self._fluent else False
         )
+        self._preferred_theme = (
+            theme_controller.resolved
+            if theme_controller is not None
+            else type(self)._preferred_theme
+        )
+        if theme_controller is not None:
+            theme_controller.resolved_changed.connect(self.apply_theme)
         if self._fluent:
             self._fluent["setTheme"](
                 self._fluent["Theme"].DARK
@@ -763,15 +837,15 @@ class CompositeSplitReviewDialog(QDialog):
         dark = self._preferred_theme == "dark"
         palette = (
             {
-                "accepted": QColor("#23382b"),
-                "pending": QColor("#3a3020"),
-                "rejected": QColor("#3a2428"),
+                "accepted": QColor("#18452d"),
+                "pending": QColor("#4a3512"),
+                "rejected": QColor("#4b242a"),
             }
             if dark
             else {
-                "accepted": QColor("#dcefe2"),
-                "pending": QColor("#ffe8bd"),
-                "rejected": QColor("#efd6d8"),
+                "accepted": QColor("#d8f3df"),
+                "pending": QColor("#fff0c2"),
+                "rejected": QColor("#f9d7da"),
             }
         )
         for row in range(self.items.count()):
@@ -1103,8 +1177,15 @@ class CompositeSplitReviewDialog(QDialog):
                     [True] * len(proposal.output_boxes),
                 )
             )
-            if not self.accept_materialized(record, keep):
-                return
+            self.accept_button.setEnabled(False)
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            QApplication.processEvents()
+            try:
+                if not self.accept_materialized(record, keep):
+                    return
+            finally:
+                QApplication.restoreOverrideCursor()
+                self.accept_button.setEnabled(True)
             self.records.pop(self.current)
             self.changed()
             self.current = -1
@@ -1177,6 +1258,9 @@ class CompositeSplitReviewDialog(QDialog):
     def toggle_theme(self):
         if not self._fluent:
             return
+        if self._theme_controller is not None:
+            self._theme_controller.toggle()
+            return
         theme = "dark" if self._preferred_theme != "dark" else "light"
         self.apply_theme(theme)
 
@@ -1199,6 +1283,7 @@ class CompositeSplitReviewDialog(QDialog):
                 "QListWidget#CompositeCandidateList,"
                 "QListWidget#CompositeOutputGrid {"
                 "background:transparent; border:none; outline:none; }"
+                "QListWidget#CompositeCandidateList { selection-background-color:transparent; }"
                 "QListWidget#CompositeCandidateList::item {"
                 "border:1px solid #3f4448; border-radius:8px;"
                 "padding:5px; margin:2px; }"
@@ -1219,6 +1304,7 @@ class CompositeSplitReviewDialog(QDialog):
                 "QListWidget#CompositeCandidateList,"
                 "QListWidget#CompositeOutputGrid {"
                 "background:transparent; border:none; outline:none; }"
+                "QListWidget#CompositeCandidateList { selection-background-color:transparent; }"
                 "QListWidget#CompositeCandidateList::item {"
                 "border:1px solid #d6dbe1; border-radius:8px;"
                 "padding:5px; margin:2px; }"
@@ -1234,7 +1320,7 @@ class CompositeSplitReviewDialog(QDialog):
             )
 
     def closeEvent(self, event):
-        if self._fluent:
+        if self._fluent and self._theme_controller is None:
             self._fluent["setTheme"](
                 self._fluent["Theme"].DARK
                 if self._initial_global_dark

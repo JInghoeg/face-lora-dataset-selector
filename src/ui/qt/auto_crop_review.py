@@ -342,6 +342,7 @@ class AutoCropReviewDialog(QDialog):
         thumbnail_cache,
         parent=None,
         event_logger=None,
+        theme_controller=None,
     ):
         super().__init__(parent)
         self.setWindowFlag(Qt.FramelessWindowHint, True)
@@ -363,9 +364,17 @@ class AutoCropReviewDialog(QDialog):
         self._decision_in_flight = False
 
         self._fluent = _load_fluent()
+        self._theme_controller = theme_controller
         self._initial_global_dark = (
             bool(self._fluent["isDarkTheme"]()) if self._fluent else False
         )
+        self._preferred_theme = (
+            theme_controller.resolved
+            if theme_controller is not None
+            else type(self)._preferred_theme
+        )
+        if theme_controller is not None:
+            theme_controller.resolved_changed.connect(self.apply_theme)
         if self._fluent:
             self._fluent["setTheme"](
                 self._fluent["Theme"].DARK
@@ -384,6 +393,17 @@ class AutoCropReviewDialog(QDialog):
         self.retranslate()
         self.apply_theme(self._preferred_theme)
         self.reload()
+
+    def _focus_filmstrip(self):
+        if self.isVisible() and self.items.count():
+            self.items.setFocus(Qt.OtherFocusReason)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        # The first candidate is already current after reload(), but Qt gives
+        # initial focus to another control unless we claim it after show.
+        # Without this, Left/Right is inert until the user clicks a thumbnail.
+        QTimer.singleShot(0, self._focus_filmstrip)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton and event.position().y() <= 58:
@@ -519,6 +539,7 @@ class AutoCropReviewDialog(QDialog):
         self.items.setMovement(QListView.Movement.Static)
         self.items.setResizeMode(QListView.ResizeMode.Adjust)
         self.items.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.items.setFocusPolicy(Qt.StrongFocus)
         self.items.setIconSize(QSize(116, 116))
         self.items.setGridSize(QSize(136, 146))
         self.items.setSpacing(2)
@@ -530,7 +551,9 @@ class AutoCropReviewDialog(QDialog):
         self.items.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.items.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.items.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        self.items.itemClicked.connect(self.show_item)
+        self.items.currentItemChanged.connect(
+            lambda current, _previous: self.show_item(current)
+        )
         film_layout.addWidget(self.items)
 
         self.main_splitter = QSplitter(Qt.Vertical)
@@ -590,7 +613,9 @@ class AutoCropReviewDialog(QDialog):
         split = QSplitter(Qt.Horizontal)
         self.items = QListWidget()
         self.items.setMinimumWidth(330)
-        self.items.itemClicked.connect(self.show_item)
+        self.items.currentItemChanged.connect(
+            lambda current, _previous: self.show_item(current)
+        )
         split.addWidget(self.items)
 
         right = QWidget()
@@ -691,6 +716,8 @@ class AutoCropReviewDialog(QDialog):
         self._update_theme_tooltip()
 
     def _refresh_translated_dynamic_text(self):
+        self._apply_filmstrip_state_colors()
+
         total = len(self.records)
         if self.film_count is not None:
             self.film_count.setText(
@@ -763,6 +790,29 @@ class AutoCropReviewDialog(QDialog):
             name = name[:17] + "…"
         return f"{state}{edited}\n{name}"
 
+    def _apply_filmstrip_state_colors(self):
+        dark = self._preferred_theme == "dark"
+        palette = (
+            {
+                "accepted": QColor("#18452d"),
+                "keep_original": QColor("#24364f"),
+                "pending": QColor("#4a3512"),
+            }
+            if dark
+            else {
+                "accepted": QColor("#d8f3df"),
+                "keep_original": QColor("#dce9f8"),
+                "pending": QColor("#fff0c2"),
+            }
+        )
+        for row in range(self.items.count()):
+            item = self.items.item(row)
+            sample_id = item.data(Qt.UserRole)
+            _index, record = self._record_by_id(sample_id)
+            proposal = self.backend.auto_crop_proposal(record) if record else None
+            state = getattr(proposal, "decision", "pending") if proposal else "pending"
+            item.setData(Qt.BackgroundRole, palette.get(state, palette["pending"]))
+
     def label(self, record):
         proposal = self.backend.auto_crop_proposal(record)
         if proposal is None:
@@ -809,6 +859,7 @@ class AutoCropReviewDialog(QDialog):
         finally:
             self.items.blockSignals(False)
 
+        self._apply_filmstrip_state_colors()
         total = len(self.records)
         if self.film_count is not None:
             self.film_count.setText(
@@ -932,6 +983,7 @@ class AutoCropReviewDialog(QDialog):
             else:
                 item.setText(self.label(record))
             item.setToolTip(self.label(record))
+            self._apply_filmstrip_state_colors()
             return
 
     def update_crop_preview(self, box):
@@ -1130,12 +1182,16 @@ class AutoCropReviewDialog(QDialog):
     def toggle_theme(self):
         if not self._fluent:
             return
+        if self._theme_controller is not None:
+            self._theme_controller.toggle()
+            return
         new_theme = "dark" if self._preferred_theme != "dark" else "light"
         type(self)._preferred_theme = new_theme
         self.apply_theme(new_theme)
 
     def apply_theme(self, theme):
-        dark = theme == "dark"
+        self._preferred_theme = "dark" if theme == "dark" else "light"
+        dark = self._preferred_theme == "dark"
         if self._fluent:
             self._fluent["setTheme"](
                 self._fluent["Theme"].DARK if dark else self._fluent["Theme"].LIGHT
@@ -1149,6 +1205,7 @@ class AutoCropReviewDialog(QDialog):
                 self._update_theme_tooltip()
 
         self.roi_preview.set_theme(dark)
+        self._apply_filmstrip_state_colors()
 
         # SimpleCardWidget uses a translucent animated background.  When it is
         # embedded in a plain QDialog (rather than FluentWindow), explicitly
@@ -1177,7 +1234,7 @@ class AutoCropReviewDialog(QDialog):
                 "QListWidget#AutoCropFilmstrip::item:hover { "
                 "background:rgba(255,255,255,18); }"
                 "QListWidget#AutoCropFilmstrip::item:selected { "
-                "background:rgba(96,205,255,34); border:1px solid #60cdff; }"
+                "border:2px solid #60cdff; }"
                 "QListWidget#AutoCropFilmstrip QScrollBar:vertical { "
                 "background:#202020; width:10px; margin:2px 1px 2px 1px; "
                 "border:none; }"
@@ -1210,7 +1267,7 @@ class AutoCropReviewDialog(QDialog):
                 "QListWidget#AutoCropFilmstrip::item:hover { "
                 "background:rgba(0,0,0,10); }"
                 "QListWidget#AutoCropFilmstrip::item:selected { "
-                "background:rgba(0,120,212,24); border:1px solid #0078d4; }"
+                "border:2px solid #0078d4; }"
                 "QListWidget#AutoCropFilmstrip QScrollBar:vertical { "
                 "background:#f3f3f3; width:10px; margin:2px 1px 2px 1px; "
                 "border:none; }"
@@ -1248,7 +1305,7 @@ class AutoCropReviewDialog(QDialog):
             thread.requestInterruption()
         for thread in list(self.thumb_threads):
             thread.wait(1500)
-        if self._fluent:
+        if self._fluent and self._theme_controller is None:
             self._fluent["setTheme"](
                 self._fluent["Theme"].DARK
                 if self._initial_global_dark

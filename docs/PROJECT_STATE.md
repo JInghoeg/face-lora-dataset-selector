@@ -83,10 +83,17 @@ Historical repository note:
 
 ## Current objective
 
-1. Deliver the user's explicitly requested **independent, usable v0.4 QA Portable now**, focused on the already-merged Composite Split Review with manual ROI controls, for the current Luna LoRA dataset workflow.
-2. Reuse the successful, exact-source GitHub Actions Portable rather than rebuilding core product functionality; make download, verification, isolated G: deployment, EXE self-test and GUI start a single PowerShell invocation.
-3. Never overwrite v0.3.1, other QA workspaces, the selected dataset or the original screenshots during deployment; downloads, expansion, temporary/cache/log files remain under `G:\\FaceLoRA-Luna-v04-QA`.
-4. Treat this as **HUMAN UNVERIFIED / not an official release** until the user confirms the standalone UI behavior. Keep the backlog and existing v0.4 HUMAN UNVERIFIED debt separate.
+**2026-12-16 active checkpoint: refresh internal integration #113 to exact accepted Settings, Text Cleanup and clean Duplicate Review implementations, with one shared modern light/dark runtime contract. This is not v0.4 completion, a release candidate, or immediate user Portable QA.**
+
+1. Settings #110 exact head `c0b1230c5f1906b7e8347a61e2cbd106d81ac198` is repository-side complete with 17 exact-head SUCCESS checks and supplies the single persisted `system/light/dark` controller.
+2. Text Cleanup #111 exact head `483064ad48fb7e4c7ec2c82c102c208e2ed80335` remains the accepted #116 production implementation. Integration adds only shared-theme/dark presentation; OCR/model/repair/persistence/source-data semantics do not change.
+3. Duplicate Review comes from clean reconciliation #117 exact head `8c903d0591e035828ba6e6d8febf476b042bf86d`; its current-main production/i18n/architecture/Windows Portable checks are green. Do not replay diverged #90 history.
+4. Settings, Auto Crop, Composite Split, Duplicate Review and Text Cleanup receive the same `ModernThemeController`. Legacy Dataset Review stays outside this styling slice.
+5. Re-run combined #113 CI and fix only integration-specific failures here; keep source feature branches separate Drafts.
+6. #112 remains unresolved and release-blocking if reproduced. Use existing G:-scoped logs/dumps and exact-build evidence before proposing a fix.
+7. Do not overwrite or unnecessarily redownload original images, v0.3.1, cache, reusable models or settings.
+
+**v0.4 scope remains open:** #60 still contains remaining Text Cleanup quality/existing-box editing, Dataset Review modernization, Source Organizer consistency, dataset-level recommendation explainability/coverage and other tracked work.
 
 ## Accepted future directions
 
@@ -104,6 +111,7 @@ Execution ordering among these directions is intentionally **not inferred here**
 ## Blockers / uncertainties
 
 - Text Cleanup false-positive / false-negative behavior needs real-example evaluation before threshold/model changes (#59).
+- Frequent unexpected exits from a deployed QA Portable are reported but not reproduced or localized; #112 stays an unresolved high-priority stability check.
 - The shipped legacy eDifFIQA-T DirectML incompatibility is resolved by PR #106 and actual RTX DirectML kernel profiling. Optional broader GPU performance tuning under Issue #55 remains non-blocking; the measured single-model 1.99× inference ratio does not establish whole-product speedup.
 - Whole-product UI/UX modernization needs bounded surface-by-surface design decisions; #75 does not authorize a broad rewrite.
 - README screenshots remain non-blocking documentation work (#57).
@@ -111,12 +119,16 @@ Execution ordering among these directions is intentionally **not inferred here**
 
 ## Human QA debt
 
+- Text Cleanup visual #116 and Settings visual #115 have explicit visual HUMAN PASS; their production behavior in refreshed #113 remains HUMAN UNVERIFIED until coherent Windows acceptance.
+
+- **Stable update in v0.4 (2026-11-08):** software-integrated release checking, automatic incremental download and on-exit installer require Windows CI and eventual real user acceptance. Current v0.3.1 is not retroactively self-updating; QA script-only update does not count as this product feature. HUMAN UNVERIFIED.
+
 - **v0.3: none.**
 - Issue #72 — src-layout migration interactive startup/resource checkpoint (HUMAN UNVERIFIED; deferred to the next v0.4 checkpoint unless automation exposes a blocker).
 - #80 carry-forward behavior is **HUMAN UNVERIFIED on the v0.4/src-layout build** until the next coherent v0.4 checkpoint. v0.3.1 itself was real-use verified; do not infer that verification automatically covers the newly ported src-layout build.
-- Duplicate Review production PR #90 is **HUMAN UNVERIFIED** despite green automation; the user explicitly deferred that HUMAN PASS while continuing the UI project.
+- Duplicate Review design provenance remains #88/#90; clean production reconciliation #117 is automation-green but remains HUMAN UNVERIFIED in the integrated product until coherent Windows acceptance.
 - Composite Split prototype #91 is HUMAN PASS and closed unmerged as visual reference evidence.
-- Composite Split production PR #93 is HUMAN UNVERIFIED until the production checkpoint is explicitly accepted.
+- Composite Split production PR #93 received production HUMAN PASS and is merged; later aggregate v0.4 behavior remains separately HUMAN UNVERIFIED.
 - eDifFIQA-T GPU compatibility: **target RTX core math / bounded model performance REAL-DEVICE PASS (2026-11-07)**, including disclosed single CPU `Gelu` per inference; historical first-check strict CPU-helper rejection was a test policy error. The integrated v0.4 app experience remains **HUMAN UNVERIFIED** until a coherent product checkpoint. No need to rerun this standalone GPU probe.
 - PR #103 background enrichment is HUMAN UNVERIFIED. Non-destructive automated coverage should land first; do not interrupt the user for per-fix QA unless automation exposes a blocker.
 - New v0.4 behavior must track HUMAN UNVERIFIED items in GitHub until a checkpoint.
@@ -125,10 +137,10 @@ Execution ordering among these directions is intentionally **not inferred here**
 
 ## Next action
 
-1. Finish `tools/qa-luna-composite.ps1` with an immutable Actions artifact, G:-scoped staging and source/runtime safety; use existing QA Portable manifest/overlay reuse where safe, copied rather than moved.
-2. Pass Windows CI's *actual* Portable build, packaged EXE self-test, full ZIP SHA verification, offline isolated install, and cached idempotent rerun; no extra models or large download requested from the user.
-3. Provide exactly one copy-paste PowerShell invocation that installs and launches at `G:\\FaceLoRA-Luna-v04-QA\\app`; preserve old v0.3.1. State that clicking Accept in Composite Split archives the original composite under `_CompositeSplit_Originals` (not an in-place pixel overwrite).
-4. Record user-facing result and any errors as an explicit HUMAN QA checkpoint, then return to the user's selected v0.4 feature workflow.
+1. Complete exact-head #113 integration workflows after the #110/#111/#117 refresh, including Text Cleanup light+dark real-Qt renders and shared-theme smoke coverage.
+2. Repair only aggregate integration failures; do not rewrite accepted feature implementations or merge them into `main`.
+3. Then advance #112 evidence triage against the exact refreshed integrated build and existing G:-scoped logs/Windows crash records; avoid speculative fixes and repeated downloads.
+4. Once repository-side stability is green, prepare one coherent non-destructive Windows human-QA checkpoint instead of repeated separate installers.
 
 ## Do not repeat
 

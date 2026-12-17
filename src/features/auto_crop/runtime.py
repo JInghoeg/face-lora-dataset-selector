@@ -24,6 +24,7 @@ from PIL import Image
 from infrastructure.inference_runtime import (
     create_ort_session,
     inference_runtime_generation,
+    run_ort_session,
 )
 from infrastructure.model_download import ModelSpec, ensure_model
 from infrastructure.runtime_tuning import configure_ort_cpu_options
@@ -136,7 +137,7 @@ def get_isnetis_mask(
     )
     session, exec_lock = _session_for(model_path)
     with exec_lock:
-        output = session.run(None, {"img": tensor})[0]
+        output = run_ort_session(session, None, {"img": tensor})[0]
 
     mask = output[0]
     mask = np.transpose(mask, (1, 2, 0))
