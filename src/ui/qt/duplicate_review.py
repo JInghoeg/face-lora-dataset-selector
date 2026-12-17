@@ -679,14 +679,14 @@ class DuplicateReviewDialog(QDialog):
 
         palette = (
             {
-                "done": QColor("#23382b"),
-                "pending": QColor("#3a3020"),
+                "done": QColor("#18452d"),
+                "pending": QColor("#4a3512"),
                 "ignored": QColor("#303238"),
             }
             if dark
             else {
-                "done": QColor("#e5f3e8"),
-                "pending": QColor("#fff0d7"),
+                "done": QColor("#d8f3df"),
+                "pending": QColor("#fff0c2"),
                 "ignored": QColor("#eef0f3"),
             }
         )
@@ -734,7 +734,7 @@ class DuplicateReviewDialog(QDialog):
                 "QListWidget#DuplicateCompareGrid::item:hover {"
                 "border:1px solid #5f7f9f; background:#2b2b2b; }"
                 "QListWidget#DuplicateGroupList::item:selected {"
-                "border:2px solid #60cdff; background:rgba(96,205,255,28); color:#f2f2f2; }"
+                "border:2px solid #60cdff; color:#f2f2f2; }"
                 "QListWidget#DuplicateGroupList QScrollBar:vertical, QListWidget#DuplicateCompareGrid QScrollBar:vertical {"
                 "background:#202020; width:10px; border:none; }"
                 "QListWidget#DuplicateGroupList QScrollBar::handle:vertical, QListWidget#DuplicateCompareGrid QScrollBar::handle:vertical {"
@@ -759,7 +759,7 @@ class DuplicateReviewDialog(QDialog):
                 "QListWidget#DuplicateCompareGrid::item:hover {"
                 "border:1px solid #a8c7ef; background:#fbfdff; }"
                 "QListWidget#DuplicateGroupList::item:selected {"
-                "border:2px solid #6aa7e8; background:#e8f1ff; color:#0f6cbd; }"
+                "border:2px solid #6aa7e8; color:#0f6cbd; }"
                 "QListWidget#DuplicateGroupList QScrollBar:vertical, QListWidget#DuplicateCompareGrid QScrollBar:vertical {"
                 "background:#f3f3f3; width:10px; border:none; }"
                 "QListWidget#DuplicateGroupList QScrollBar::handle:vertical, QListWidget#DuplicateCompareGrid QScrollBar::handle:vertical {"
