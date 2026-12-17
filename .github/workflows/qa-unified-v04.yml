@@ -111,6 +111,10 @@ jobs:
           $archive = Join-Path $PWD "Face-LoRA-v04-Unified-DirectML-Portable.zip"
           $oldCache = Join-Path $old "_userdata\cache"
           New-Item -ItemType Directory -Force -Path $oldCache | Out-Null
+          # Real v0.3.1 installs may have a legacy-migration sentinel whose
+          # bytes differ from a sentinel created by a packaged self-test.
+          # It is metadata, not user state, and must never block migration.
+          'legacy-marker-with-different-bytes' | Set-Content -LiteralPath (Join-Path $old "_userdata\.legacy_appdata_migrated_v031") -Encoding ascii
           New-Item -ItemType Directory -Force -Path (Join-Path $old "cache") | Out-Null
           New-Item -ItemType Directory -Force -Path (Join-Path $old "_FaceLoRA_ModelCache") | Out-Null
           Copy-Item -LiteralPath "dist\Face-LoRA-Dataset-Selector\Face LoRA Dataset Selector.exe" -Destination (Join-Path $old "Face LoRA Dataset Selector.exe")
