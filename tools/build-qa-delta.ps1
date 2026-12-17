@@ -150,15 +150,18 @@ Write-Host "Required delta raw bytes: $changedBytes"
 Write-Host "Unchanged bundled models are excluded; all base and target SHA-256 checks are included."
 ) "Invalid target QA version: $TargetQaVersion"
 Fail ($BaseQaVersion -ne $TargetQaVersion) 'QA delta base and target versions must differ.'
-foreach ($pair in @(
-  @($baseDir,$BaseQaVersion),
-  @($targetDir,$TargetQaVersion)
-)) {
-  $versionFile=Join-Path $pair[0] 'QA_VERSION.txt'
-  Fail (Test-Path -LiteralPath $versionFile -PathType Leaf) "QA_VERSION.txt missing: $($pair[0])"
-  $actual=(Get-Content -LiteralPath $versionFile -Raw).Trim()
-  Fail ($actual -eq $pair[1]) "QA version mismatch in $($pair[0]): expected $($pair[1]), got $actual"
+$baseVersionFile=Join-Path $baseDir 'QA_VERSION.txt'
+if (Test-Path -LiteralPath $baseVersionFile -PathType Leaf) {
+  $actualBase=(Get-Content -LiteralPath $baseVersionFile -Raw).Trim()
+  Fail ($actualBase -eq $BaseQaVersion) "QA version mismatch in $baseDir: expected $BaseQaVersion, got $actualBase"
+} else {
+  # One-time bridge for the already-issued pre-versioning DirectML QA.
+  Fail ($BaseQaVersion -eq 'v0.4.0' -and $BaseArtifactId -eq '17007591495') "QA_VERSION.txt missing from non-legacy base: $baseDir"
 }
+$targetVersionFile=Join-Path $targetDir 'QA_VERSION.txt'
+Fail (Test-Path -LiteralPath $targetVersionFile -PathType Leaf) "QA_VERSION.txt missing: $targetDir"
+$actualTarget=(Get-Content -LiteralPath $targetVersionFile -Raw).Trim()
+Fail ($actualTarget -eq $TargetQaVersion) "QA version mismatch in $targetDir: expected $TargetQaVersion, got $actualTarget"
 $base=@(Inventory $baseDir)
 $target=@(Inventory $targetDir)
 Fail ($base.Count -gt 100 -and $target.Count -gt 100) 'Portable inventory is unexpectedly small.'
