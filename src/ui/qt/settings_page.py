@@ -306,6 +306,7 @@ class SettingsPage(QWidget):
     ):
         super().__init__(parent)
         self.setObjectName("SettingsPage")
+        self.setAttribute(Qt.WA_StyledBackground, True)
         self.setMinimumWidth(700)
         self._fluent = _load_fluent()
         self._owns_theme_controller = theme_controller is None
@@ -494,6 +495,7 @@ class SettingsPage(QWidget):
 
     def _page(self):
         page = QWidget()
+        page.setAttribute(Qt.WA_StyledBackground, True)
         content = QVBoxLayout(page)
         content.setContentsMargins(0, 2, 0, 0)
         content.setSpacing(12)
