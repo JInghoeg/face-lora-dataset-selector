@@ -439,7 +439,7 @@ class LegacyCompositeSplitReviewDialog(QDialog):
         r.composite_proposal.decision=value;self.changed();next_index=min(self.current+1,len(self.records)-1);self.reload(next_index)
 
 class Window(QMainWindow):
-    def __init__(self):super().__init__();self.records=[];self.folder=None;self.thread=None;self.worker=None;self.composite_thread=None;self.composite_worker=None;self.auto_crop_thread=None;self.auto_crop_worker=None;self.background_enrichment_thread=None;self.background_enrichment_worker=None;self.background_enrichment_generation=0;self.background_enrichment_dirty=0;self.background_refresh_scheduled=False;self.background_enrichment_restart_pending=False;self.background_incremental_deferred=False;self.organizer_thread=None;self.organizer_worker=None;self.incremental_thread=None;self.incremental_worker=None;self.export_thread=None;self.export_worker=None;self.pending_composite_outputs={};self.page=0;self.target=60;self.target_mode='preset';self.quick_mode='';self.saved_views=[];self.exported_bundle_ids=[];self.pending_last_view=None;self.thumb_memory=OrderedDict();self.thumb_generation=0;self.thumb_threads=[];self._update_queue=queue.Queue();self._update_thread=None;self._update_install_on_exit=False;self.resize(1400,880);self.ui();self.retranslate_shell()
+    def __init__(self):super().__init__();self.records=[];self.folder=None;self.pending_folder_after_cancel=None;self.thread=None;self.worker=None;self.composite_thread=None;self.composite_worker=None;self.auto_crop_thread=None;self.auto_crop_worker=None;self.background_enrichment_thread=None;self.background_enrichment_worker=None;self.background_enrichment_generation=0;self.background_enrichment_dirty=0;self.background_refresh_scheduled=False;self.background_enrichment_restart_pending=False;self.background_incremental_deferred=False;self.organizer_thread=None;self.organizer_worker=None;self.incremental_thread=None;self.incremental_worker=None;self.export_thread=None;self.export_worker=None;self.pending_composite_outputs={};self.page=0;self.target=60;self.target_mode='preset';self.quick_mode='';self.saved_views=[];self.exported_bundle_ids=[];self.pending_last_view=None;self.thumb_memory=OrderedDict();self.thumb_generation=0;self.thumb_threads=[];self._update_queue=queue.Queue();self._update_thread=None;self._update_install_on_exit=False;self.resize(1400,880);self.ui();self.retranslate_shell()
     @staticmethod
     def _tr_main(source):
         return QCoreApplication.translate('MainWindow',source)
@@ -899,7 +899,16 @@ class Window(QMainWindow):
                 runtime_event('analysis_cancel_requested',thread=name)
                 thread.requestInterruption()
                 self.cancel_analysis_btn.setEnabled(False)
-                self.progress.setText(self._tr_main('正在取消当前分析…'))
+                if name == 'thread':
+                    # Native model calls cannot be interrupted safely mid-call.
+                    # Keep folder selection responsive while the worker reaches
+                    # its next cancellation checkpoint.
+                    self.pick.setEnabled(True)
+                    self.progress.setText(
+                        self._tr_main('已请求取消；当前模型调用结束后立即停止，可先选择下一文件夹')
+                    )
+                else:
+                    self.progress.setText(self._tr_main('正在取消当前分析…'))
                 return
 
     # QThread workers must never touch QWidget state directly; keep these
@@ -1003,18 +1012,39 @@ class Window(QMainWindow):
         if hasattr(self,'manual_composite_btn'):self.manual_composite_btn.setEnabled(self.selected() is not None)
         QMessageBox.critical(self,self._tr_main(title),error)
 
+    def _activate_folder(self,new_folder):
+        new_folder=Path(new_folder)
+        if self.folder is None or key(new_folder)!=key(self.folder):
+            self.records=[];self.dataset_model.clear();self.thumb_memory.clear()
+        self.folder=new_folder
+        try:BACKEND.update_app_settings(last_dataset_folder=str(new_folder.resolve()))
+        except Exception:pass
+        d=load_data(self.folder);self.target=d.get('target',60) if isinstance(d.get('target',60),int) else 60;self.target_mode=infer_target_mode(self.target,d.get('target_mode'));self.saved_views=saved_views_from_data(self.folder);self.exported_bundle_ids=list(d.get('exported_bundle_ids',[])) if isinstance(d.get('exported_bundle_ids',[]),list) else [];self.pending_composite_outputs={}
+        for item in d.get('pending_composite_outputs',[]):
+            if isinstance(item,dict) and isinstance(item.get('path'),str) and item.get('status') in ('推荐','淘汰'):self.pending_composite_outputs[key(Path(item['path']))]={'path':item['path'],'status':item['status']}
+        for legacy in d.get('pending_composite_recommend_paths',[]):
+            if isinstance(legacy,str):self.pending_composite_outputs.setdefault(key(Path(legacy)),{'path':legacy,'status':'推荐'})
+        self.pending_last_view=view_spec_from_dict(d.get('last_view')) if isinstance(d.get('last_view'),dict) else None;self.update_saved_view_combo();self.custom.setValue(self.target);self.sync_target_mode_ui();self.folder_label.setText(str(new_folder));self.start()
+
     def choose(self):
-        x=QFileDialog.getExistingDirectory(self,self._tr_main('选择训练图片目录'),str(self.folder or APP_DIR))
-        if x:
-            new_folder=Path(x)
-            if self.folder is None or key(new_folder)!=key(self.folder):
-                self.records=[];self.dataset_model.clear();self.thumb_memory.clear()
-            self.folder=new_folder;d=load_data(self.folder);self.target=d.get('target',60) if isinstance(d.get('target',60),int) else 60;self.target_mode=infer_target_mode(self.target,d.get('target_mode'));self.saved_views=saved_views_from_data(self.folder);self.exported_bundle_ids=list(d.get('exported_bundle_ids',[])) if isinstance(d.get('exported_bundle_ids',[]),list) else [];self.pending_composite_outputs={}
-            for item in d.get('pending_composite_outputs',[]):
-                if isinstance(item,dict) and isinstance(item.get('path'),str) and item.get('status') in ('推荐','淘汰'):self.pending_composite_outputs[key(Path(item['path']))]={'path':item['path'],'status':item['status']}
-            for legacy in d.get('pending_composite_recommend_paths',[]):
-                if isinstance(legacy,str):self.pending_composite_outputs.setdefault(key(Path(legacy)),{'path':legacy,'status':'推荐'})
-            self.pending_last_view=view_spec_from_dict(d.get('last_view')) if isinstance(d.get('last_view'),dict) else None;self.update_saved_view_combo();self.custom.setValue(self.target);self.sync_target_mode_ui();self.folder_label.setText(x);self.start()
+        remembered=getattr(BACKEND.app_settings,'last_dataset_folder','')
+        initial=self.folder or (Path(remembered) if remembered else APP_DIR)
+        x=QFileDialog.getExistingDirectory(self,self._tr_main('选择训练图片目录'),str(initial))
+        if not x:return
+        new_folder=Path(x)
+        try:BACKEND.update_app_settings(last_dataset_folder=str(new_folder.resolve()))
+        except Exception:pass
+        if self.thread is not None and self.thread.isRunning():
+            self.pending_folder_after_cancel=new_folder
+            runtime_event('dataset_folder_queued_after_cancel',folder=new_folder)
+            self.cancel_active_analysis()
+            self.pick.setEnabled(True)
+            self.progress.setText(
+                self._tr_main('正在结束当前分析；随后自动切换到：{folder}').format(folder=new_folder)
+            )
+            return
+        self.pending_folder_after_cancel=None
+        self._activate_folder(new_folder)
     def start(self):
         if not self.folder or self.thread and self.thread.isRunning():return
         self.invalidate_background_enrichment()
@@ -1033,7 +1063,15 @@ class Window(QMainWindow):
         else:
             self.quick_mode='';set_combo_value(self.view_combo,'全部');self.refresh()
         self.finish_operation_ui();self.save();QTimer.singleShot(0,self.start_background_enrichment)
-    def thread_done(self):self.worker=None;self.thread.deleteLater();self.thread=None
+    def thread_done(self):
+        self.worker=None
+        if self.thread is not None:self.thread.deleteLater()
+        self.thread=None
+        pending=self.pending_folder_after_cancel
+        self.pending_folder_after_cancel=None
+        if pending is not None:
+            runtime_event('dataset_folder_switch_after_cancel',folder=pending)
+            QTimer.singleShot(0,lambda folder=pending:self._activate_folder(folder))
 
     def background_enrichment_running(self):
         return bool(
