@@ -100,8 +100,12 @@ class CompositeROIWidget(AutoCropROIWidget):
             pen=pg.mkPen("#60cdff", width=2, style=Qt.DashLine),
         )
         self.view.addItem(self._draft)
+        self._draft.setZValue(40)
         self._draft.setVisible(False)
         self.roi.setPen(pg.mkPen("#60cdff", width=3))
+        # Non-selected outlines remain visible/clickable at z=20, but the
+        # active ROI and its handles must always render above them.
+        self.roi.setZValue(30)
         self.canvas.viewport().installEventFilter(self)
 
     def set_theme(self, dark):
@@ -205,6 +209,20 @@ class CompositeROIWidget(AutoCropROIWidget):
                 )
                 hits.append((index, edge_distance))
 
+        selected_hit = next(
+            (
+                (index, distance)
+                for index, distance in hits
+                if index == self.selected_index
+            ),
+            None,
+        )
+        # Active ROI edges/handles own the gesture. Previously another box edge
+        # was checked first, so a resize handle inside an overlap could switch
+        # selection mid-press instead of resizing the already-selected box.
+        if selected_hit is not None and selected_hit[1] <= edge_tolerance:
+            return "native", self.selected_index
+
         other_edges = [
             (index, distance)
             for index, distance in hits
@@ -213,7 +231,7 @@ class CompositeROIWidget(AutoCropROIWidget):
         if other_edges:
             return "select", min(other_edges, key=lambda item: item[1])[0]
 
-        if any(index == self.selected_index for index, _distance in hits):
+        if selected_hit is not None:
             return "native", self.selected_index
 
         if hits:

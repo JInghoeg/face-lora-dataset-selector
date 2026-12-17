@@ -20,6 +20,7 @@ if str(ROOT) not in sys.path:
 from PIL import Image, ImageDraw
 from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QFont, QFontDatabase, QWheelEvent
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QListView
 
 import app
@@ -266,6 +267,22 @@ def main():
         assert dialog.theme_button is not None
 
         wait_thumbnails(qapp, dialog)
+
+        # HUMAN-QA regression: Left/Right must work immediately after opening,
+        # before any thumbnail click gives the Filmstrip focus.
+        assert dialog.items.hasFocus()
+        assert dialog.items.currentRow() == 0
+        first_id = dialog.items.item(0).data(Qt.UserRole)
+        second_id = dialog.items.item(1).data(Qt.UserRole)
+        assert dialog.current_sample_id == first_id
+        QTest.keyClick(dialog.items, Qt.Key_Right)
+        qapp.processEvents()
+        assert dialog.items.currentRow() == 1
+        assert dialog.current_sample_id == second_id
+        QTest.keyClick(dialog.items, Qt.Key_Left)
+        qapp.processEvents()
+        assert dialog.items.currentRow() == 0
+        assert dialog.current_sample_id == first_id
 
         # Native-lifetime regression: candidate navigation must reuse the same
         # RectROI and the same 8 pyqtgraph Handle wrappers. Recreating handles

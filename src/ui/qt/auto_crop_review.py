@@ -394,6 +394,17 @@ class AutoCropReviewDialog(QDialog):
         self.apply_theme(self._preferred_theme)
         self.reload()
 
+    def _focus_filmstrip(self):
+        if self.isVisible() and self.items.count():
+            self.items.setFocus(Qt.OtherFocusReason)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        # The first candidate is already current after reload(), but Qt gives
+        # initial focus to another control unless we claim it after show.
+        # Without this, Left/Right is inert until the user clicks a thumbnail.
+        QTimer.singleShot(0, self._focus_filmstrip)
+
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton and event.position().y() <= 58:
             self._window_drag_offset = (
@@ -528,6 +539,7 @@ class AutoCropReviewDialog(QDialog):
         self.items.setMovement(QListView.Movement.Static)
         self.items.setResizeMode(QListView.ResizeMode.Adjust)
         self.items.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.items.setFocusPolicy(Qt.StrongFocus)
         self.items.setIconSize(QSize(116, 116))
         self.items.setGridSize(QSize(136, 146))
         self.items.setSpacing(2)
