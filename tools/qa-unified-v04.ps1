@@ -217,6 +217,17 @@ function CopyMissingTree([string]$From,[string]$To,[string]$Label) {
   foreach ($source in @(Get-ChildItem -LiteralPath $From -Recurse -File -ErrorAction Stop)) {
     if (($source.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
     $relative = $source.FullName.Substring($sourceFolder.Length).TrimStart('\')
+    # This file is only a one-way legacy-migration sentinel, not user state.
+    # Older builds may have written it with different encoding/newlines, while
+    # packaged self-tests can also create it before the Portable is zipped.
+    # Never treat a sentinel-content mismatch as a user-data conflict.
+    if (
+      $Label -eq '_userdata' -and
+      $relative -ieq '.legacy_appdata_migrated_v031'
+    ) {
+      $script:equal++
+      continue
+    }
     $dst = Join-Path $To $relative
     if (Test-Path -LiteralPath $dst -PathType Leaf) {
       if ((HashFile $source.FullName) -eq (HashFile $dst)) { $script:equal++; continue }
