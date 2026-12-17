@@ -323,7 +323,7 @@ def main() -> int:
 
         select_language(window, "zh_CN")
         assert manager.language == "zh_CN"
-        assert window.windowTitle() == "LoRA 数据集筛选与字幕清理"
+        assert window.windowTitle() == expected_zh_title
         assert dialog.windowTitle() == "自动裁剪复核"
         assert dialog.accept_button.text() == "接受当前裁剪框"
         assert window.duplicate_review_btn.text() == "重复组 复核…"
