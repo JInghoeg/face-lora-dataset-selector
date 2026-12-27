@@ -24,7 +24,15 @@ from PySide6.QtCore import (
     QSize,
     QRectF,
 )
-from PySide6.QtGui import QColor, QIcon, QImage, QPixmap
+from PySide6.QtGui import (
+    QColor,
+    QGuiApplication,
+    QIcon,
+    QImage,
+    QKeySequence,
+    QPixmap,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialog,
@@ -394,16 +402,32 @@ class AutoCropReviewDialog(QDialog):
         self.apply_theme(self._preferred_theme)
         self.reload()
 
-    def _focus_filmstrip(self):
-        if self.isVisible() and self.items.count():
-            self.items.setFocus(Qt.OtherFocusReason)
+        # Navigation belongs to this review window, including when focus is on
+        # the preview or a decision button. Do not depend on thumbnail timing
+        # or on QListView's spatial navigation at a wrapped row boundary.
+        for key, step in (("Left", -1), ("Right", 1)):
+            shortcut = QShortcut(QKeySequence(key), self)
+            shortcut.setContext(Qt.WindowShortcut)
+            shortcut.activated.connect(lambda step=step: self._move_candidate(step))
 
     def showEvent(self, event):
         super().showEvent(event)
-        # The first candidate is already current after reload(), but Qt gives
-        # initial focus to another control unless we claim it after show.
-        # Without this, Left/Right is inert until the user clicks a thumbnail.
-        QTimer.singleShot(0, self._focus_filmstrip)
+        if self.items.count():
+            self.items.setFocus(Qt.OtherFocusReason)
+
+    def _move_candidate(self, step):
+        # Never change the sample underneath an unfinished crop or save.
+        if (
+            self._decision_in_flight
+            or not self.items.isEnabled()
+            or QGuiApplication.mouseButtons() & Qt.LeftButton
+        ):
+            return
+        row = self.items.currentRow() + step
+        if 0 <= row < self.items.count():
+            # Use the same single preview update path as thumbnail clicks.
+            self.items.setCurrentRow(row)
+            self.items.scrollToItem(self.items.item(row))
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton and event.position().y() <= 58:
@@ -645,7 +669,7 @@ class AutoCropReviewDialog(QDialog):
         crop_layout = QVBoxLayout(right_crop)
         self.crop_title = QLabel("")
         crop_layout.addWidget(self.crop_title)
-        self.crop_preview = QLabel()
+        self.crop_preview = AspectPixmapLabel()
         self.crop_preview.setObjectName("AutoCropCropPreview")
         self.crop_preview.setAlignment(Qt.AlignCenter)
         self.crop_preview.setMinimumSize(430, 430)

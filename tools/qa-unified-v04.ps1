@@ -118,6 +118,17 @@ function VerifyApp([string]$Dir) {
   return $exe
 }
 
+function Invoke-QaSelfTest([string]$Executable, [string]$Directory) {
+  $probe = Start-Process -FilePath $Executable -ArgumentList '--self-test' -WorkingDirectory $Directory -PassThru
+  try {
+    if (-not $probe.WaitForExit(180000)) {
+      if (-not $probe.HasExited) { $probe.Kill(); [void]$probe.WaitForExit(10000) }
+      throw "QA self-test timed out after 180s: $Executable"
+    }
+    Assert ($probe.ExitCode -eq 0) "QA self-test failed ($($probe.ExitCode)): $Executable"
+  } finally { $probe.Dispose() }
+}
+
 function Get-DeltaCandidates {
   if ($BaseAppRoot) { return @([IO.Path]::GetFullPath($BaseAppRoot).TrimEnd('\')) }
   return @(
@@ -295,8 +306,7 @@ function Apply-VersionedDeltaInPlace([string]$Stage,[object]$Manifest,[string]$D
     }
 
     $exe=VerifyApp $Dest
-    $probe=Start-Process -FilePath $exe -ArgumentList '--self-test' -WorkingDirectory $Dest -PassThru -Wait
-    Assert ($probe.ExitCode -eq 0) "Updated QA EXE self-test failed: $($probe.ExitCode)"
+    Invoke-QaSelfTest $exe $Dest
     Set-Content -LiteralPath $Marker -Value $artifactId -Encoding UTF8
     return $exe
   } catch {
@@ -436,6 +446,9 @@ try {
       Assert ($BaseQaVersion -eq 'v0.4.0' -and $currentArtifact -eq '17007591495') 'Installed QA is not a recognized versioned base.'
     }
 
+    $running = @(Get-Process -Name 'Face LoRA Dataset Selector' -ErrorAction SilentlyContinue |
+      Where-Object { $_.Path -eq (Join-Path $dest 'Face LoRA Dataset Selector.exe') })
+    Assert ($running.Count -eq 0) 'Close the running QA app and retry. No files have been changed.'
     $BaseAppRoot=$dest
     $delta=Resolve-DeltaPackage
     $stage=Join-Path $work 'stage-app'
@@ -444,8 +457,7 @@ try {
     Assert ($manifest.schema -eq 2) 'Existing QA can only be updated with QA-to-QA delta schema 2.'
     Assert ([string]$manifest.base_artifact_id -eq $currentArtifact) 'Delta base artifact does not match installed QA.'
     $stageExe=VerifyApp $stage
-    $probe=Start-Process -FilePath $stageExe -ArgumentList '--self-test' -WorkingDirectory $stage -PassThru -Wait
-    Assert ($probe.ExitCode -eq 0) "Staged QA delta self-test failed: $($probe.ExitCode)"
+    Invoke-QaSelfTest $stageExe $stage
     $exe=Apply-VersionedDeltaInPlace $stage $manifest $dest $marker
     $report.mode='verified-qa-to-qa-delta'
     $report.delta_base=$script:deltaBase
@@ -465,8 +477,7 @@ try {
       Build-DeltaStage $delta $stage
       $exe=VerifyApp $stage
       Migrate-OldState $old $stage
-      $probe=Start-Process -FilePath $exe -ArgumentList '--self-test' -WorkingDirectory $stage -PassThru -Wait
-      Assert ($probe.ExitCode -eq 0) "Incremental DirectML EXE self-test failed: $($probe.ExitCode)"
+      Invoke-QaSelfTest $exe $stage
       Set-Content -LiteralPath (Join-Path $stage '.unified-qa-artifact-id') -Value $artifactId -Encoding UTF8
       Move-Item -LiteralPath $stage -Destination $dest
       $exe=VerifyApp $dest
@@ -509,8 +520,7 @@ try {
       Move-Item -LiteralPath $sourceApp -Destination $stage
       $exe = VerifyApp $stage
       Migrate-OldState $old $stage
-      $probe = Start-Process -FilePath $exe -ArgumentList '--self-test' -WorkingDirectory $stage -PassThru -Wait
-      Assert ($probe.ExitCode -eq 0) "Packaged self-test failed: $($probe.ExitCode)"
+      Invoke-QaSelfTest $exe $stage
       Set-Content -LiteralPath (Join-Path $stage '.unified-qa-artifact-id') -Value $artifactId -Encoding UTF8
       Move-Item -LiteralPath $stage -Destination $dest
       $exe = VerifyApp $dest
@@ -525,7 +535,9 @@ try {
   $cacheFiles = @(Get-ChildItem -LiteralPath $cacheDir -Filter '*.json' -File -ErrorAction SilentlyContinue)
   Assert ($cacheFiles.Count -gt 0) 'Old analysis/review cache did not reach the new app.'
   $report['new_cache_json_files'] = $cacheFiles.Count
-  foreach ($chunk in @('artifact.zip','outer','unpack','delta-artifact.zip','delta-outer','delta-unpacked')) {
+  $cleanup = @('artifact.zip','outer','unpack','delta-artifact.zip','delta-outer','delta-unpacked')
+  if ($report.mode -eq 'verified-qa-to-qa-delta') { $cleanup += @('stage-app','qa-update-backup') }
+  foreach ($chunk in $cleanup) {
     $file = Join-Path $work $chunk
     if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Recurse -Force }
   }
@@ -537,7 +549,7 @@ try {
     Write-Host "Launching unified v0.4 QA: $exe"
     $p = Start-Process -FilePath $exe -WorkingDirectory $dest -PassThru
     Start-Sleep -Seconds 4
-    if ($p.HasExited -and $p.ExitCode -ne 0) { throw "GUI startup failed: exit $($p.ExitCode)" }
+    if ($p.HasExited) { throw "GUI startup failed: exit $($p.ExitCode)" }
     $report.status='launched'
     $report['process_id']=$p.Id
   }

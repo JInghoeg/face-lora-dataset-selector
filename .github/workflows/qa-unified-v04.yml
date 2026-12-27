@@ -4,6 +4,8 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - "src/ui/qt/auto_crop_review.py"
+      - "src/ui/qt/composite_split_review.py"
       - "src/ui/qt/duplicate_review.py"
       - "tests/duplicate_review_ui_smoke.py"
       - "resources/translations/app_en_US.ts"
@@ -67,6 +69,8 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python tests/auto_crop_review_ui_smoke.py
           python tests/duplicate_review_ui_smoke.py
           python tests/composite_review_ui_smoke.py
           python tests/text_cleanup_ui_smoke.py

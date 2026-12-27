@@ -70,7 +70,7 @@ Historical repository note:
 - The first target root-cause report is now available: YuNet, 3DDFA, Composite person/head, OCR, ISNetIS and MI-GAN all create and run through DirectML successfully on the RTX 5080; only eDifFIQA-T fails on first `session.run()`. The native error signature is `MLOperatorAuthorImpl.cpp(2853)` / HRESULT `0x80070057 (E_INVALIDARG)` and Python mis-decodes the provider error as `UnicodeDecodeError`. SessionOptions `batch=1` is not a fix: it causes DirectML initialization to fail and ONNX Runtime to rebuild CPU-only unless fallback is explicitly disabled.
 - **PR #106 — completed eDifFIQA-T DirectML production repair, expected merged state**: the legacy `view(input.size(0), -1)`/ONNX `Reshape[-1,512]` export was replaced by the official 2026 eDifFIQA-T `Flatten` export at `resources/models/ediffiqa_t.onnx`, SHA-256 `7a83be63e6583ec5800fa0762e219b65b4b9f1721c4d210bfe2f16c0478832bb`. The shared v0.4 provider policy and modular feature implementations remain unchanged; CPU parity on 106 deterministic test tensors, pinned model provenance/licenses, source and packaged model checks, and Portable/DirectML regression all pass. The real target RTX 5080 profile proves DirectML executes 147 Conv and 9 Gemm kernel events across three inference runs, while CPU executes three `Gelu` nodes. A separate benchmark measured 30 warmed inference calls/provider: CPU 2.51120 ms versus mixed DML 1.25995 ms median (`1.9931×` ratio), max output difference `1.1920928955078125e-07`. **The eDifFIQA GPU compatibility and bounded model-level performance gates are met.** PR #106 may merge without whole-dataset throughput testing; no app-wide acceleration or full v0.4 human UX acceptance is implied. Research scripts remain in `tools/`, product model/runtime assets in `resources/`, not scattered into app modules. Any later end-to-end performance study is non-blocking optional research under Issue #55.
 
-- Background Composite → Auto Crop enrichment remains merged. The DirectML eDifFIQA blocker is resolved by PR #106; full Settings UI and other v0.4 surface decisions remain deferred until the user explicitly selects that slice, rather than blocked by another eDifFIQA performance gate.
+- Background Composite → Auto Crop enrichment remains merged. The DirectML eDifFIQA blocker is resolved by PR #106; Settings is integrated in #113 via #110. Broader surface redesigns remain deferred.
 - PR #103 completes the repository-side background enrichment slice: application-owned Composite → Auto Crop planning, a low-priority streaming Qt worker, GUI-thread state application, review-while-scanning behavior, deterministic background restart/shutdown handling, deferred Composite-output incremental analysis to avoid CPU contention, and lightweight Dataset Review crop-state labels. Python 3.9/3.12 UI regression, architecture, feature boundaries and Portable automation are green. The behavior remains HUMAN UNVERIFIED for the later coherent v0.4 checkpoint.
 
 - **Historical second target-probe instrument error (2026-11-06)**: the official-model DML session completed three `session.run()` calls and wrote an ORT profile, then the probe's `append_event(progress, "profile_saved", path=...)` logger bug produced a misleading `strict_directml_fail`. The logger was fixed and the already-written profile recovered without another GPU run. This failure was not a model/runtime inference failure; the recovered DML Conv/Gemm proof is recorded immediately below.
@@ -83,15 +83,19 @@ Historical repository note:
 
 ## Current objective
 
-**2026-12-16 active checkpoint: refresh internal integration #113 to exact accepted Settings, Text Cleanup and clean Duplicate Review implementations, with one shared modern light/dark runtime contract. This is not v0.4 completion, a release candidate, or immediate user Portable QA.**
+**2026-12-28 — QA v0.4.3, Draft #113, integration/v04-settings-text-duplicate-qa.** The user authorized fixes to Auto Crop navigation (item 2) and overlapping Composite Split handles (item 4), repository synchronization and one-command incremental delivery. Keep the source PRs separate. No release or merge requested.
+
+- QA v0.4.1 (`3de17072`, artifact `17121005040`) is the last confirmed workstation baseline. Items 1, 3, 5 and 7 passed there (theme, cancel/folder change, last folder, clean exit). Items 2 and 4 failed. Item 6, DirectML concurrency, was not exercised.
+- QA v0.4.2 (`97009c9e`) built successfully but was never confirmed installed. Focus moving away from the strip and a press on the outside half of a visible handle still exposed interaction failures in Qt. Do not require that intermediate update.
+- QA v0.4.3 uses window-scoped candidate navigation and active resize grips with viewport-based picking. Regression coverage sends keys to the window and press/move/release to the real canvas. The delivery workflow binds the target to the current commit and checks in-place upgrade, cache preservation and cleanup.
+- The isolated DirectML QA version does not change the stable v0.3.1 release. Keep #112 open and HUMAN UNVERIFIED.
+
+Integrated modules:
 
 1. Settings #110 exact head `c0b1230c5f1906b7e8347a61e2cbd106d81ac198` is repository-side complete with 17 exact-head SUCCESS checks and supplies the single persisted `system/light/dark` controller.
 2. Text Cleanup #111 exact head `483064ad48fb7e4c7ec2c82c102c208e2ed80335` remains the accepted #116 production implementation. Integration adds only shared-theme/dark presentation; OCR/model/repair/persistence/source-data semantics do not change.
 3. Duplicate Review comes from clean reconciliation #117 exact head `8c903d0591e035828ba6e6d8febf476b042bf86d`; its current-main production/i18n/architecture/Windows Portable checks are green. Do not replay diverged #90 history.
 4. Settings, Auto Crop, Composite Split, Duplicate Review and Text Cleanup receive the same `ModernThemeController`. Legacy Dataset Review stays outside this styling slice.
-5. Re-run combined #113 CI and fix only integration-specific failures here; keep source feature branches separate Drafts.
-6. #112 remains unresolved and release-blocking if reproduced. Use existing G:-scoped logs/dumps and exact-build evidence before proposing a fix.
-7. Do not overwrite or unnecessarily redownload original images, v0.3.1, cache, reusable models or settings.
 
 **v0.4 scope remains open:** #60 still contains remaining Text Cleanup quality/existing-box editing, Dataset Review modernization, Source Organizer consistency, dataset-level recommendation explainability/coverage and other tracked work.
 
@@ -111,7 +115,7 @@ Execution ordering among these directions is intentionally **not inferred here**
 ## Blockers / uncertainties
 
 - Text Cleanup false-positive / false-negative behavior needs real-example evaluation before threshold/model changes (#59).
-- Frequent unexpected exits from a deployed QA Portable are reported but not reproduced or localized; #112 stays an unresolved high-priority stability check.
+- Issue #112 tracks separate native crash signatures. #119 serialized DirectML calls in the integration branch after Composite inference crashes. #120 added historical ROI lifetime and progress regressions. The workstation concurrency case remains open.
 - The shipped legacy eDifFIQA-T DirectML incompatibility is resolved by PR #106 and actual RTX DirectML kernel profiling. Optional broader GPU performance tuning under Issue #55 remains non-blocking; the measured single-model 1.99× inference ratio does not establish whole-product speedup.
 - Whole-product UI/UX modernization needs bounded surface-by-surface design decisions; #75 does not authorize a broad rewrite.
 - README screenshots remain non-blocking documentation work (#57).
@@ -137,10 +141,8 @@ Execution ordering among these directions is intentionally **not inferred here**
 
 ## Next action
 
-1. Complete exact-head #113 integration workflows after the #110/#111/#117 refresh, including Text Cleanup light+dark real-Qt renders and shared-theme smoke coverage.
-2. Repair only aggregate integration failures; do not rewrite accepted feature implementations or merge them into `main`.
-3. Then advance #112 evidence triage against the exact refreshed integrated build and existing G:-scoped logs/Windows crash records; avoid speculative fixes and repeated downloads.
-4. Once repository-side stability is green, prepare one coherent non-destructive Windows human-QA checkpoint instead of repeated separate installers.
+1. Use the Windows checks and versioned delta on the latest #113 commit. Deliver the checked v0.4.1 → v0.4.3 update to the existing managed QA installation. Preserve stable v0.3.1, datasets, models and review state.
+2. Confirm the first Left/Right input and overlapping resize gestures on the workstation. Record results separately from automation. Retain #112 and concurrency QA until there is applicable evidence.
 
 ## Do not repeat
 

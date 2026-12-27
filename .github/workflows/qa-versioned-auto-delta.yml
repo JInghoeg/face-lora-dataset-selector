@@ -26,6 +26,8 @@ jobs:
 
       - name: Resolve QA base and target artifact
         id: qa
+        env:
+          TARGET_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         shell: pwsh
         run: |
           $base = Get-Content -LiteralPath "QA_BASE.json" -Raw | ConvertFrom-Json
@@ -37,10 +39,10 @@ jobs:
           $targetArtifact = $null
           for ($attempt=1; $attempt -le 80 -and $null -eq $targetArtifact; $attempt++) {
             $result = gh api "repos/JInghoeg/face-lora-dataset-selector/actions/artifacts?name=$targetName&per_page=100" | ConvertFrom-Json
-            $targetArtifact = @($result.artifacts | Where-Object { -not $_.expired } | Sort-Object created_at -Descending) | Select-Object -First 1
+            $targetArtifact = @($result.artifacts | Where-Object { -not $_.expired -and $_.workflow_run.head_sha -eq $env:TARGET_SHA } | Sort-Object created_at -Descending) | Select-Object -First 1
             if ($null -eq $targetArtifact) { Start-Sleep -Seconds 15 }
           }
-          if ($null -eq $targetArtifact) { throw "No non-expired target QA artifact found: $targetName" }
+          if ($null -eq $targetArtifact) { throw "No non-expired target QA artifact found for $env:TARGET_SHA ($targetName)" }
           "base_version=$($base.qa_version)" | Out-File $env:GITHUB_OUTPUT -Encoding utf8 -Append
           "base_artifact_id=$($base.artifact_id)" | Out-File $env:GITHUB_OUTPUT -Encoding utf8 -Append
           "base_run_id=$($base.run_id)" | Out-File $env:GITHUB_OUTPUT -Encoding utf8 -Append
@@ -123,7 +125,11 @@ jobs:
           Copy-Item -LiteralPath (Join-Path $app 'Face LoRA Dataset Selector.exe') -Destination (Join-Path $old 'Face LoRA Dataset Selector.exe')
           '{"version":3,"analysis_version":4,"records":[]}' | Set-Content -LiteralPath (Join-Path $oldCache 'old.json') -Encoding utf8
           $delta="$baseVersion-to-$targetVersion-directml.zip"
-          & pwsh -NoProfile -File .\tools\qa-unified-v04.ps1 `
+          # Ship the exact installer exercised here alongside the delta.
+          Copy-Item -LiteralPath .\tools\qa-unified-v04.ps1 -Destination .\qa-unified-v04.ps1
+          Write-Host "Installer SHA256: $((Get-FileHash .\qa-unified-v04.ps1 -Algorithm SHA256).Hash)"
+          Write-Host "Delta SHA256: $((Get-FileHash $delta -Algorithm SHA256).Hash)"
+          & pwsh -NoProfile -File .\qa-unified-v04.ps1 `
             -Root $root `
             -OldRoot $old `
             -LocalDeltaZip $delta `
@@ -140,7 +146,10 @@ jobs:
           if ($before -ne $after) { throw "Existing QA userdata changed." }
           if ((Get-Content -LiteralPath (Join-Path $app 'QA_VERSION.txt') -Raw).Trim() -ne $targetVersion) { throw "QA version did not upgrade." }
           if ((Get-Content -LiteralPath (Join-Path $app '.unified-qa-artifact-id') -Raw).Trim() -ne "${{ steps.qa.outputs.target_artifact_id }}") { throw "Artifact marker did not upgrade." }
-          Write-Host 'Versioned QA delta installation + userdata preservation PASS'
+          foreach ($chunk in @('stage-app','qa-update-backup','delta-unpacked')) {
+            if (Test-Path -LiteralPath (Join-Path $root ".work\$chunk")) { throw "Stale QA payload: $chunk" }
+          }
+          Write-Host 'Versioned QA delta installation + userdata preservation + cleanup PASS'
 
       - name: Upload versioned QA delta
         uses: actions/upload-artifact@v4
@@ -149,4 +158,5 @@ jobs:
           path: |
             ${{ steps.qa.outputs.base_version }}-to-${{ steps.qa.outputs.target_version }}-directml.zip
             ${{ steps.qa.outputs.base_version }}-to-${{ steps.qa.outputs.target_version }}-directml.zip.sha256
+            qa-unified-v04.ps1
           if-no-files-found: error

@@ -20,6 +20,7 @@ from PySide6.QtCore import (
     QRectF,
     Qt,
     QSize,
+    QSignalBlocker,
     QTimer,
     Signal,
 )
@@ -90,6 +91,7 @@ class CompositeROIWidget(AutoCropROIWidget):
         self.boxes = []
         self.selected_index = -1
         self._other_outlines = []
+        self._grip = None
         self._drawing = False
         self._draw_start = None
         self._draw_current = None
@@ -106,6 +108,7 @@ class CompositeROIWidget(AutoCropROIWidget):
         # Non-selected outlines remain visible/clickable at z=20, but the
         # active ROI and its handles must always render above them.
         self.roi.setZValue(30)
+        self.regionChanged.connect(self._remember_box)
         self.canvas.viewport().installEventFilter(self)
 
     def set_theme(self, dark):
@@ -113,6 +116,9 @@ class CompositeROIWidget(AutoCropROIWidget):
         self._refresh_outlines()
 
     def set_boxes(self, bgr, boxes, selected=0, baselines=None):
+        self._grip = None
+        self._drawing = False
+        self._draft.setVisible(False)
         self.boxes = [list(map(int, box)) for box in boxes]
         baselines = (
             [list(map(int, box)) for box in baselines]
@@ -192,6 +198,49 @@ class CompositeROIWidget(AutoCropROIWidget):
             )
             curve.setVisible(True)
 
+    def _remember_box(self, box):
+        # set_boxes copies the proposal. Keep picking in sync after a move,
+        # resize or programmatic edit, even before the next card selection.
+        if 0 <= self.selected_index < len(self.boxes):
+            self.boxes[self.selected_index] = list(box)
+
+    def _grip_at(self, pos):
+        # Half of a handle lies outside its source rectangle. Pick the
+        # nearest live handle in logical viewport pixels, even at image edges.
+        if not self.roi.isVisible() or self.selected_index < 0:
+            return None
+        transform = self.canvas.viewportTransform()
+        nearest, best = None, 7.0 ** 2
+        for handle in self.roi.getHandles():
+            if not handle.isVisible():
+                continue
+            delta = transform.map(handle.scenePos()) - pos
+            distance = QPointF.dotProduct(delta, delta)
+            if distance <= best:
+                nearest, best = handle, distance
+        return nearest
+
+    def _finish_grip(self):
+        if self._grip is None:
+            return
+        _, _, original = self._grip
+        self._grip = None
+        if self.box() != original:
+            self.roi.stateChangeFinished()
+
+    def _drag_grip(self, scene_point, event):
+        handle, offset, _ = self._grip
+        # Keep the initial grab offset and let pyqtgraph apply its existing
+        # anchor, snapping, modifier and maxBounds rules. Also apply release
+        # coordinates in case Qt coalesced the last mouse move.
+        target = self.view.mapSceneToView(scene_point + offset)
+        w, h = self.image_size
+        target.setX(min(max(target.x(), 0.0), float(w)))
+        target.setY(min(max(target.y(), 0.0), float(h)))
+        handle.movePoint(self.view.mapViewToScene(target), event.modifiers(), finish=False)
+        if event.type() == QEvent.Type.MouseButtonRelease:
+            self._finish_grip()
+
     def _hit_box_target(self, x, y, edge_tolerance):
         """Resolve an overlap click without hiding lower/nested rectangles.
 
@@ -252,6 +301,13 @@ class CompositeROIWidget(AutoCropROIWidget):
             return False
 
         event_type = event.type()
+        if event_type in (QEvent.Type.UngrabMouse, QEvent.Type.Hide):
+            self._finish_grip()
+            self._drawing = False
+            self._draft.setVisible(False)
+            return False
+        if event_type == QEvent.Type.MouseButtonDblClick:
+            event_type = QEvent.Type.MouseButtonPress
         if event_type not in (
             QEvent.Type.MouseButtonPress,
             QEvent.Type.MouseMove,
@@ -260,6 +316,17 @@ class CompositeROIWidget(AutoCropROIWidget):
             return False
 
         scene_point = self.canvas.mapToScene(event.position().toPoint())
+        if self._grip is not None:
+            if event_type == QEvent.Type.MouseButtonRelease and event.button() == Qt.LeftButton:
+                self._drag_grip(scene_point, event)
+                return True
+            if event_type == QEvent.Type.MouseMove and event.buttons() & Qt.LeftButton:
+                self._drag_grip(scene_point, event)
+                return True
+            if event.buttons() & Qt.LeftButton and event.button() != Qt.LeftButton:
+                return True
+            # Recover from a release lost on focus change.
+            self._finish_grip()
         view_point = self.view.mapSceneToView(scene_point)
         x = float(view_point.x())
         y = float(view_point.y())
@@ -267,7 +334,16 @@ class CompositeROIWidget(AutoCropROIWidget):
         inside_image = 0 <= x <= w and 0 <= y <= h
 
         if event_type == QEvent.Type.MouseButtonPress:
-            if event.button() != Qt.LeftButton or not inside_image:
+            if event.button() != Qt.LeftButton:
+                return False
+            handle = self._grip_at(event.position())
+            if handle is not None:
+                # Own this gesture until release. A stale scene hover target
+                # must not turn an immediate grip drag into a whole-box move.
+                self._grip = (handle, handle.scenePos() - scene_point, self.box())
+                self.roi.handleMoveStarted()
+                return True
+            if not inside_image:
                 return False
             # In overlapping boxes, a visible edge of a non-selected outline
             # must remain clickable even when the selected ROI covers it.
@@ -281,7 +357,7 @@ class CompositeROIWidget(AutoCropROIWidget):
                 self.boxSelected.emit(target)
                 return True
             if action == "native":
-                # Current ROI keeps its native Auto Crop move/resize path.
+                # Body drags use the native Auto Crop move path.
                 return False
 
             self._drawing = True
@@ -304,7 +380,7 @@ class CompositeROIWidget(AutoCropROIWidget):
             and event.button() == Qt.LeftButton
         ):
             self._drawing = False
-            end = self._draw_current or QPointF(x, y)
+            end = QPointF(min(max(x, 0.0), float(w)), min(max(y, 0.0), float(h)))
             start = self._draw_start or end
             self._draft.setVisible(False)
             self._draw_start = None
@@ -894,6 +970,29 @@ class CompositeSplitReviewDialog(QDialog):
             baselines,
         )
 
+    def _update_output(self, item, index, box, keep):
+        h, w = self.current_image.shape[:2]
+        x0, y0, x1, y1 = AutoCropROIWidget.normalized_box(box, (w, h))
+        crop = self.current_image[y0:y1, x0:x1]
+        size = self.outputs.iconSize()
+        target = QSize(x1 - x0, y1 - y0).scaled(size, Qt.KeepAspectRatio)
+        # Avoid converting a multi-megapixel BGR crop to a full-size Qt pixmap
+        # for each mouse move. Only the card needs a downsampled copy.
+        if target.width() < x1 - x0 or target.height() < y1 - y0:
+            crop = cv2.resize(
+                crop, (max(1, target.width()), max(1, target.height())),
+                interpolation=cv2.INTER_AREA,
+            )
+        pixmap = self._pixmap_from_bgr(crop).scaled(
+            size, Qt.KeepAspectRatio, Qt.SmoothTransformation,
+        )
+        state = self._tr("推荐") if keep else self._tr("淘汰")
+        item.setIcon(QIcon(pixmap))
+        item.setText(
+            self._tr("输出 {index} · {state}").format(index=index + 1, state=state)
+            + f"\n{x1 - x0} × {y1 - y0}"
+        )
+
     def _render_outputs(self):
         if self.current < 0:
             return
@@ -903,33 +1002,17 @@ class CompositeSplitReviewDialog(QDialog):
             self._record_key(record),
             [True] * len(proposal.output_boxes),
         )
-        self.outputs.blockSignals(True)
-        self.outputs.clear()
-        if self.current_image is not None:
-            h, w = self.current_image.shape[:2]
-            for index, box in enumerate(proposal.output_boxes):
-                x0, y0, x1, y1 = AutoCropROIWidget.normalized_box(box, (w, h))
-                crop = self.current_image[y0:y1, x0:x1]
-                pixmap = self._pixmap_from_bgr(crop).scaled(
-                    self.outputs.iconSize(),
-                    Qt.KeepAspectRatio,
-                    Qt.SmoothTransformation,
-                )
-                state = self._tr("推荐") if keep[index] else self._tr("淘汰")
-                item = QListWidgetItem(
-                    QIcon(pixmap),
-                    self._tr("输出 {index} · {state}").format(
-                        index=index + 1,
-                        state=state,
-                    )
-                    + f"\n{x1 - x0} × {y1 - y0}",
-                )
-                item.setData(Qt.UserRole, index)
-                item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
-                item.setCheckState(Qt.Checked if keep[index] else Qt.Unchecked)
-                item.setTextAlignment(Qt.AlignHCenter | Qt.AlignTop)
-                self.outputs.addItem(item)
-        self.outputs.blockSignals(False)
+        with QSignalBlocker(self.outputs):
+            self.outputs.clear()
+            if self.current_image is not None:
+                for index, box in enumerate(proposal.output_boxes):
+                    item = QListWidgetItem()
+                    self._update_output(item, index, box, keep[index])
+                    item.setData(Qt.UserRole, index)
+                    item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+                    item.setCheckState(Qt.Checked if keep[index] else Qt.Unchecked)
+                    item.setTextAlignment(Qt.AlignHCenter | Qt.AlignTop)
+                    self.outputs.addItem(item)
         self.outputs.reflow()
         if self.outputs.count():
             self.outputs.setCurrentRow(
@@ -1024,10 +1107,17 @@ class CompositeSplitReviewDialog(QDialog):
         proposal = self._proposal(self.records[self.current])
         if not (0 <= self.selected_box < len(proposal.output_boxes)):
             return
-        proposal.output_boxes[self.selected_box] = list(map(int, box))
-        self._render_outputs()
-        self._refresh_current_candidate_item()
-        self._update_current_labels()
+        index = self.selected_box
+        updated = list(map(int, box))
+        if proposal.output_boxes[index] == updated:
+            return
+        proposal.output_boxes[index] = updated
+        # Geometry changes do not affect other cards, counts or decisions.
+        # Preserve selection, scroll position and checkbox state during drag.
+        item = self.outputs.item(index)
+        if item is not None and self.current_image is not None:
+            with QSignalBlocker(self.outputs):
+                self._update_output(item, index, updated, item.checkState() == Qt.Checked)
 
     def roi_finished(self, box):
         self.roi_changed(box)

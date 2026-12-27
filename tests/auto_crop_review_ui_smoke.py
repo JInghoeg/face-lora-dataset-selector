@@ -106,6 +106,62 @@ def wait_thumbnails(qapp, dialog, timeout=8.0):
     )
 
 
+def verify_candidate_shortcuts(qapp, dialog):
+    # Dispatch to the window so Qt picks the actual focused control. Sending
+    # keys directly to dialog.items would bypass the reported failure.
+    def press(key, row):
+        QTest.keyClick(dialog.windowHandle(), key)
+        qapp.processEvents()
+        item = dialog.items.item(row)
+        record = dialog.records[row]
+        assert dialog.items.currentRow() == dialog.current == row
+        assert item.isSelected()
+        assert item.data(Qt.UserRole) == dialog.current_sample_id == record.sample_id
+        assert dialog.count_label.text() == f"{row + 1} / {len(dialog.records)}"
+        assert dialog.roi_preview.box() == app.BACKEND.auto_crop_proposal(record).box
+        # Each fixture has a distinct background. Check the actual displayed
+        # image, even when two consecutive records have identical crop boxes.
+        with Image.open(record.path) as image:
+            displayed = dialog.roi_preview.image_item.image[0, 0]
+            assert tuple(displayed) == image.getpixel((0, 0))
+
+    assert dialog.items.hasFocus()
+    assert dialog.items.currentRow() == 0
+    press(Qt.Key_Right, 1)
+    press(Qt.Key_Left, 0)
+    press(Qt.Key_Left, 0)
+
+    # No navigation while editing the crop. Once released, the same key must
+    # work again without a trip back to the thumbnail strip.
+    viewport = dialog.roi_preview.canvas.viewport()
+    point = viewport.rect().center()
+    QTest.mousePress(viewport, Qt.LeftButton, Qt.NoModifier, point)
+    try:
+        press(Qt.Key_Right, 0)
+    finally:
+        QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, point)
+    dialog.roi_preview.canvas.setFocus()
+    assert dialog.roi_preview.canvas.hasFocus()
+    press(Qt.Key_Right, 1)
+    dialog.reset_button.setFocus()
+    assert dialog.reset_button.hasFocus()
+    press(Qt.Key_Left, 0)
+
+    # Cross wrapped grid rows in record order, without losing the selection
+    # offscreen. At the end, another Right must not wrap or change decisions.
+    dialog.items.setFocus()
+    last = dialog.items.count() - 1
+    for row in range(1, last + 1):
+        press(Qt.Key_Right, row)
+    press(Qt.Key_Right, last)
+    assert dialog.items.viewport().rect().intersects(
+        dialog.items.visualItemRect(dialog.items.currentItem())
+    )
+    press(Qt.Key_Left, last - 1)
+    dialog.items.setCurrentRow(0)
+    qapp.processEvents()
+
+
 def verify_filmstrip_navigation(qapp, dialog):
     qapp.processEvents()
 
@@ -266,23 +322,9 @@ def main():
         assert dialog.items.count() == 12
         assert dialog.theme_button is not None
 
+        verify_candidate_shortcuts(qapp, dialog)
+        assert not changed
         wait_thumbnails(qapp, dialog)
-
-        # HUMAN-QA regression: Left/Right must work immediately after opening,
-        # before any thumbnail click gives the Filmstrip focus.
-        assert dialog.items.hasFocus()
-        assert dialog.items.currentRow() == 0
-        first_id = dialog.items.item(0).data(Qt.UserRole)
-        second_id = dialog.items.item(1).data(Qt.UserRole)
-        assert dialog.current_sample_id == first_id
-        QTest.keyClick(dialog.items, Qt.Key_Right)
-        qapp.processEvents()
-        assert dialog.items.currentRow() == 1
-        assert dialog.current_sample_id == second_id
-        QTest.keyClick(dialog.items, Qt.Key_Left)
-        qapp.processEvents()
-        assert dialog.items.currentRow() == 0
-        assert dialog.current_sample_id == first_id
 
         # Native-lifetime regression: candidate navigation must reuse the same
         # RectROI and the same 8 pyqtgraph Handle wrappers. Recreating handles
@@ -367,12 +409,17 @@ def main():
 
         # Decision behavior and automatic forward movement remain intact.
         current = dialog.records[dialog.current]
+        next_id = dialog.records[dialog.current + 1].sample_id
         dialog.set_decision("accepted")
         assert app.BACKEND.auto_crop_proposal(current).decision == "accepted"
         assert dialog._decision_in_flight
         qapp.processEvents()
         assert not dialog._decision_in_flight
         assert changed
+        assert dialog.current_sample_id == next_id
+        QTest.keyClick(dialog.windowHandle(), Qt.Key_Left)
+        qapp.processEvents()
+        assert dialog.current_sample_id == current.sample_id
 
         dialog.reject()  # cleanup / restore prior global Fluent theme
         qapp.processEvents()
