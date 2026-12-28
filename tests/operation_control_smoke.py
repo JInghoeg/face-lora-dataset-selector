@@ -18,7 +18,7 @@ if str(ROOT) not in sys.path:
 
 from PIL import Image
 from PySide6.QtCore import QThread
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton
 
 import app
 from application import SelectorApplication
@@ -88,6 +88,57 @@ def cancellation_smoke(qapp):
         app.BACKEND = old_backend
 
 
+def cancellation_ui_smoke(qapp):
+    class FakeThread:
+        def __init__(self):
+            self.requested = False
+            self.deleted = False
+
+        def isRunning(self):
+            return True
+
+        def requestInterruption(self):
+            self.requested = True
+
+        def deleteLater(self):
+            self.deleted = True
+
+    class Dummy:
+        _tr_main = staticmethod(lambda value: value)
+
+    dummy = Dummy()
+    dummy.thread = FakeThread()
+    dummy.composite_thread = None
+    dummy.auto_crop_thread = None
+    dummy.background_enrichment_thread = None
+    dummy.incremental_thread = None
+    dummy.cancel_analysis_btn = QPushButton()
+    dummy.cancel_analysis_btn.setEnabled(True)
+    dummy.pick = QPushButton()
+    dummy.pick.setEnabled(False)
+    dummy.progress = QLabel()
+
+    app.Window.cancel_active_analysis(dummy)
+    assert dummy.thread.requested
+    assert dummy.pick.isEnabled(), "Folder picker stayed disabled after cancel request"
+    assert not dummy.cancel_analysis_btn.isEnabled()
+    assert "可先选择下一文件夹" in dummy.progress.text()
+
+    # When the native worker finally reaches a safe cancellation checkpoint,
+    # a queued folder switch must activate automatically rather than requiring
+    # the user to click Select Folder again.
+    pending = Path(r"G:\next-dataset")
+    activated = []
+    dummy.worker = object()
+    dummy.pending_folder_after_cancel = pending
+    dummy._activate_folder = lambda folder: activated.append(Path(folder))
+    app.Window.thread_done(dummy)
+    qapp.processEvents()
+    assert dummy.thread is None
+    assert dummy.pending_folder_after_cancel is None
+    assert activated == [pending], activated
+
+
 def export_progress_smoke(root: Path):
     backend = SelectorApplication()
     records = []
@@ -120,6 +171,7 @@ def main():
     budget = analysis_thread_budget()
     assert 1 <= budget <= 6, budget
     cancellation_smoke(qapp)
+    cancellation_ui_smoke(qapp)
     with tempfile.TemporaryDirectory() as td:
         export_progress_smoke(Path(td))
     print(f"Operation control smoke OK; analysis thread budget={budget}")

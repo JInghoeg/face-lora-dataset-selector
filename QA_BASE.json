@@ -1,0 +1,16 @@
+{
+  "qa_version": "v0.4.3",
+  "artifact_id": "18007557292",
+  "run_id": "52189794031",
+  "commit": "5b24d0d0fe19f3951d4d524af61d2cdae95e2e4c",
+  "artifact_name": "face-lora-v0.4.3-unified-directml",
+  "additional_bases": [
+    {
+      "qa_version": "v0.4.2",
+      "artifact_id": "17125465684",
+      "run_id": "50071529881",
+      "commit": "97009c9e3917023dfd865d7d03c8537d0206d80f",
+      "artifact_name": "face-lora-v0.4.2-unified-directml"
+    }
+  ]
+}

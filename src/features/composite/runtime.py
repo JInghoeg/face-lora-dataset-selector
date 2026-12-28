@@ -34,6 +34,7 @@ import onnxruntime as ort
 from infrastructure.inference_runtime import (
     create_ort_session,
     inference_runtime_generation,
+    run_ort_session,
 )
 from infrastructure.runtime_tuning import configure_ort_cpu_options
 from PIL import Image
@@ -308,7 +309,7 @@ def _predict(
     data = _rgb_encode(new_image)[None, ...]
 
     with exec_lock:
-        output, = session.run(["output0"], {"images": data})
+        output, = run_ort_session(session, ["output0"], {"images": data})
 
     return _postprocess(
         output[0],

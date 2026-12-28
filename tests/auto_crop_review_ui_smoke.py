@@ -20,11 +20,13 @@ if str(ROOT) not in sys.path:
 from PIL import Image, ImageDraw
 from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QFont, QFontDatabase, QWheelEvent
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QListView
 
 import app
 from core.models import Photo
 from features.auto_crop.service import AutoCropProposal, FEATURE_KEY, PROPOSAL_VERSION
+from ui.qt.modern_theme import ModernThemeController
 
 
 def make_image(path: Path, seed: int):
@@ -102,6 +104,62 @@ def wait_thumbnails(qapp, dialog, timeout=8.0):
         len(dialog.thumb_icons),
         len(dialog.records),
     )
+
+
+def verify_candidate_shortcuts(qapp, dialog):
+    # Dispatch to the window so Qt picks the actual focused control. Sending
+    # keys directly to dialog.items would bypass the reported failure.
+    def press(key, row):
+        QTest.keyClick(dialog.windowHandle(), key)
+        qapp.processEvents()
+        item = dialog.items.item(row)
+        record = dialog.records[row]
+        assert dialog.items.currentRow() == dialog.current == row
+        assert item.isSelected()
+        assert item.data(Qt.UserRole) == dialog.current_sample_id == record.sample_id
+        assert dialog.count_label.text() == f"{row + 1} / {len(dialog.records)}"
+        assert dialog.roi_preview.box() == app.BACKEND.auto_crop_proposal(record).box
+        # Each fixture has a distinct background. Check the actual displayed
+        # image, even when two consecutive records have identical crop boxes.
+        with Image.open(record.path) as image:
+            displayed = dialog.roi_preview.image_item.image[0, 0]
+            assert tuple(displayed) == image.getpixel((0, 0))
+
+    assert dialog.items.hasFocus()
+    assert dialog.items.currentRow() == 0
+    press(Qt.Key_Right, 1)
+    press(Qt.Key_Left, 0)
+    press(Qt.Key_Left, 0)
+
+    # No navigation while editing the crop. Once released, the same key must
+    # work again without a trip back to the thumbnail strip.
+    viewport = dialog.roi_preview.canvas.viewport()
+    point = viewport.rect().center()
+    QTest.mousePress(viewport, Qt.LeftButton, Qt.NoModifier, point)
+    try:
+        press(Qt.Key_Right, 0)
+    finally:
+        QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, point)
+    dialog.roi_preview.canvas.setFocus()
+    assert dialog.roi_preview.canvas.hasFocus()
+    press(Qt.Key_Right, 1)
+    dialog.reset_button.setFocus()
+    assert dialog.reset_button.hasFocus()
+    press(Qt.Key_Left, 0)
+
+    # Cross wrapped grid rows in record order, without losing the selection
+    # offscreen. At the end, another Right must not wrap or change decisions.
+    dialog.items.setFocus()
+    last = dialog.items.count() - 1
+    for row in range(1, last + 1):
+        press(Qt.Key_Right, row)
+    press(Qt.Key_Right, last)
+    assert dialog.items.viewport().rect().intersects(
+        dialog.items.visualItemRect(dialog.items.currentItem())
+    )
+    press(Qt.Key_Left, last - 1)
+    dialog.items.setCurrentRow(0)
+    qapp.processEvents()
 
 
 def verify_filmstrip_navigation(qapp, dialog):
@@ -245,11 +303,13 @@ def main():
         cache = root / "thumbs"
         changed = []
 
+        theme = ModernThemeController("light")
         dialog = app.AutoCropReviewDialog(
             app.BACKEND,
             records,
             lambda: changed.append(True),
             cache,
+            theme_controller=theme,
         )
         dialog.show()
         qapp.processEvents()
@@ -262,6 +322,8 @@ def main():
         assert dialog.items.count() == 12
         assert dialog.theme_button is not None
 
+        verify_candidate_shortcuts(qapp, dialog)
+        assert not changed
         wait_thumbnails(qapp, dialog)
 
         # Native-lifetime regression: candidate navigation must reuse the same
@@ -300,6 +362,25 @@ def main():
         assert dialog.current_sample_id == expected_id
         assert dialog.records[dialog.current].sample_id == expected_id
 
+        # HUMAN-QA regression: keyboard/current-row navigation must update the
+        # large preview too, not only the highlighted thumbnail.
+        third = dialog.items.item(2)
+        expected_third = third.data(Qt.UserRole)
+        dialog.items.setCurrentRow(2)
+        qapp.processEvents()
+        assert dialog.current_sample_id == expected_third
+        assert dialog.records[dialog.current].sample_id == expected_third
+
+        # Pending / accepted / keep-original must stay visibly distinct even
+        # when one item is the current selection.
+        state_colors = {}
+        for row in range(3):
+            item = dialog.items.item(row)
+            record = dialog.records[row]
+            decision = app.BACKEND.auto_crop_proposal(record).decision
+            state_colors[decision] = item.data(Qt.BackgroundRole).name()
+        assert len(set(state_colors.values())) == 3, state_colors
+
         verify_roi(qapp, dialog)
 
         # Capture real production light mode.
@@ -315,6 +396,8 @@ def main():
         # backgrounds animate for ~120 ms, so capture only after the transition.
         dialog.toggle_theme()
         qapp.processEvents()
+        assert theme.preference == "dark"
+        assert theme.resolved == "dark"
         time.sleep(0.22)
         qapp.processEvents()
         assert dialog._preferred_theme == "dark"
@@ -326,12 +409,17 @@ def main():
 
         # Decision behavior and automatic forward movement remain intact.
         current = dialog.records[dialog.current]
+        next_id = dialog.records[dialog.current + 1].sample_id
         dialog.set_decision("accepted")
         assert app.BACKEND.auto_crop_proposal(current).decision == "accepted"
         assert dialog._decision_in_flight
         qapp.processEvents()
         assert not dialog._decision_in_flight
         assert changed
+        assert dialog.current_sample_id == next_id
+        QTest.keyClick(dialog.windowHandle(), Qt.Key_Left)
+        qapp.processEvents()
+        assert dialog.current_sample_id == current.sample_id
 
         dialog.reject()  # cleanup / restore prior global Fluent theme
         qapp.processEvents()

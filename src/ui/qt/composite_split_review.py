@@ -20,6 +20,7 @@ from PySide6.QtCore import (
     QRectF,
     Qt,
     QSize,
+    QSignalBlocker,
     QTimer,
     Signal,
 )
@@ -82,14 +83,13 @@ class CompositeROIWidget(AutoCropROIWidget):
     boxSelected = Signal(int)
     boxCreated = Signal(object)
 
-    OUTLINE_COLORS = ("#5dade2", "#58d68d", "#af7ac5", "#f5b041", "#ec7063")
+    OUTLINE_COLORS = ("#e4a536", "#3eb983", "#b993e8", "#e98957", "#ed7183")
 
     def __init__(self, parent=None):
-        # AutoCropROIWidget.__init__ calls self.set_theme(), so Composite-owned
-        # state used by the override must exist before entering the parent.
         self.boxes = []
         self.selected_index = -1
         self._other_outlines = []
+        self._grip = None
         self._drawing = False
         self._draw_start = None
         self._draw_current = None
@@ -100,15 +100,56 @@ class CompositeROIWidget(AutoCropROIWidget):
             pen=pg.mkPen("#60cdff", width=2, style=Qt.DashLine),
         )
         self.view.addItem(self._draft)
+        self._draft.setZValue(40)
         self._draft.setVisible(False)
-        self.roi.setPen(pg.mkPen("#60cdff", width=3))
+        self.roi.setPen(pg.mkPen("#1799ef", width=3))
+        self.roi.hoverPen = pg.mkPen("#0582df", width=3)
+        # Non-selected outlines remain visible/clickable at z=20, but the
+        # active ROI and its handles must always render above them.
+        self.roi.setZValue(30)
+        # One real ROI owns resizing. Two pairs of paint-only scatter layers
+        # draw all grips at constant screen size without allocating more ROIs.
+        self._anchors = tuple((h["pos"].x(), h["pos"].y()) for h in self.roi.handles)
+        for handle in self.roi.getHandles():
+            handle.setOpacity(0)  # replace native diamonds, keep movePoint
+        self._inactive_marks = self._make_marks(31, "o", 10, None)
+        self._active_marks = self._make_marks(33, "s", 11, "#0582df")
+        self._inactive_points = []
+        self.regionChanged.connect(self._remember_box)
         self.canvas.viewport().installEventFilter(self)
 
-    def set_theme(self, dark):
-        super().set_theme(dark)
-        self._refresh_outlines()
+    def _make_marks(self, z, shape, size, fill):
+        layers = []
+        for pen, width in (("#162638", 4), ("#ffffff", 2)):
+            marks = pg.ScatterPlotItem(
+                symbol=shape, size=size, pen=pg.mkPen(pen, width=width),
+                brush=pg.mkBrush(fill), pxMode=True, antialias=True,
+            )
+            marks.setZValue(z)
+            marks.setAcceptedMouseButtons(Qt.NoButton)
+            self.view.addItem(marks, ignoreBounds=True)
+            layers.append(marks)
+            z += 1
+        return layers
+
+    def _grip_points(self, box):
+        x0, y0, x1, y1 = box
+        return [(x0 + u * (x1 - x0), y0 + v * (y1 - y0)) for u, v in self._anchors]
+
+    def _paint_active(self):
+        visible = self.selected_index >= 0 and self.roi.isVisible()
+        points = self._grip_points(self.box()) if visible else []
+        for layer in self._active_marks:
+            if points:
+                layer.setData(pos=points)
+            else:
+                layer.clear()
 
     def set_boxes(self, bgr, boxes, selected=0, baselines=None):
+        self._grip = None
+        self.canvas.viewport().unsetCursor()
+        self._drawing = False
+        self._draft.setVisible(False)
         self.boxes = [list(map(int, box)) for box in boxes]
         baselines = (
             [list(map(int, box)) for box in baselines]
@@ -130,7 +171,7 @@ class CompositeROIWidget(AutoCropROIWidget):
             # Composite reset is a button action; avoid a second dashed box
             # competing with the multi-box outlines.
             self.auto_outline.setVisible(False)
-            self.roi.setVisible(True)
+            self.roi.setVisible(bool(self.image_size[0]))
         else:
             self.selected_index = -1
             self._set_image_only(bgr)
@@ -163,6 +204,7 @@ class CompositeROIWidget(AutoCropROIWidget):
     def _ensure_outlines(self, count):
         while len(self._other_outlines) < count:
             curve = pg.PlotCurveItem([], [])
+            curve.setZValue(20)
             self.view.addItem(curve)
             self._other_outlines.append(curve)
         while len(self._other_outlines) > count:
@@ -173,8 +215,20 @@ class CompositeROIWidget(AutoCropROIWidget):
         visible = [
             (index, box)
             for index, box in enumerate(self.boxes)
-            if index != self.selected_index
+            if index != self.selected_index and self.image_size[0]
         ]
+        self._inactive_points = [
+            (index, slot, QPointF(x, y))
+            for index, box in visible
+            for slot, (x, y) in enumerate(self._grip_points(box))
+        ]
+        points = [(pt.x(), pt.y()) for _, _, pt in self._inactive_points]
+        for layer in self._inactive_marks:
+            if points:
+                layer.setData(pos=points)
+            else:
+                layer.clear()
+        self._paint_active()
         self._ensure_outlines(len(visible))
         for slot, (index, box) in enumerate(visible):
             x0, y0, x1, y1 = box
@@ -187,6 +241,121 @@ class CompositeROIWidget(AutoCropROIWidget):
             )
             curve.setVisible(True)
 
+    def _remember_box(self, box):
+        # set_boxes copies the proposal. Keep picking in sync after a move,
+        # resize or programmatic edit, even before the next card selection.
+        if 0 <= self.selected_index < len(self.boxes):
+            self.boxes[self.selected_index] = list(box)
+            self._paint_active()
+
+    def _grip_at(self, pos):
+        # Pick in logical screen pixels, including the half outside the box.
+        # Square hit areas cover the corners of the active markers.
+        if not self.roi.isVisible() or self.selected_index < 0:
+            return None
+        transform = self.canvas.viewportTransform()
+        best, nearest = float("inf"), None
+        for slot, handle in enumerate(self.roi.getHandles()):
+            delta = transform.map(handle.scenePos()) - pos
+            distance = QPointF.dotProduct(delta, delta)
+            if max(abs(delta.x()), abs(delta.y())) <= 8 and distance <= best:
+                best, nearest = distance, (self.selected_index, slot)
+        if nearest is not None:
+            return nearest
+        # Inactive markers use the same image points for drawing and picking.
+        # Do not start a second ROI or give a buried grip priority over a
+        # visible active one.
+        best = 8.0 ** 2
+        image_to_screen = self.image_item.sceneTransform() * transform
+        for index, slot, point in self._inactive_points:
+            delta = image_to_screen.map(point) - pos
+            distance = QPointF.dotProduct(delta, delta)
+            if distance <= best:
+                best, nearest = distance, (index, slot)
+        return nearest
+
+    def _grip_cursor(self, slot):
+        u, v = self._anchors[slot]
+        if u == 0.5:
+            return Qt.SizeVerCursor
+        if v == 0.5:
+            return Qt.SizeHorCursor
+        return Qt.SizeFDiagCursor if u == v else Qt.SizeBDiagCursor
+
+    def _finish_grip(self):
+        if self._grip is None:
+            return
+        _, _, original = self._grip
+        self._grip = None
+        if self.box() != original:
+            self.roi.stateChangeFinished()
+
+    def _drag_grip(self, scene_point, event):
+        handle, offset, _ = self._grip
+        # Keep the initial grab offset and let pyqtgraph apply its existing
+        # anchor, snapping, modifier and maxBounds rules. Also apply release
+        # coordinates in case Qt coalesced the last mouse move.
+        target = self.view.mapSceneToView(scene_point + offset)
+        w, h = self.image_size
+        target.setX(min(max(target.x(), 0.0), float(w)))
+        target.setY(min(max(target.y(), 0.0), float(h)))
+        handle.movePoint(self.view.mapViewToScene(target), event.modifiers(), finish=False)
+        if event.type() == QEvent.Type.MouseButtonRelease:
+            self._finish_grip()
+
+    def _hit_box_target(self, x, y, edge_tolerance):
+        """Resolve an overlap click without hiding lower/nested rectangles.
+
+        Returns ("select", index) when another box should become active,
+        ("native", selected_index) when the current ROI should handle the click,
+        or ("empty", None) when direct-draw may start.
+        """
+        hits = []
+        for index, box in enumerate(self.boxes):
+            x0, y0, x1, y1 = box
+            if x0 <= x <= x1 and y0 <= y <= y1:
+                edge_distance = min(
+                    abs(x - x0), abs(x - x1),
+                    abs(y - y0), abs(y - y1),
+                )
+                hits.append((index, edge_distance))
+
+        selected_hit = next(
+            (
+                (index, distance)
+                for index, distance in hits
+                if index == self.selected_index
+            ),
+            None,
+        )
+        # Active ROI edges/handles own the gesture. Previously another box edge
+        # was checked first, so a resize handle inside an overlap could switch
+        # selection mid-press instead of resizing the already-selected box.
+        if selected_hit is not None and selected_hit[1] <= edge_tolerance:
+            return "native", self.selected_index
+
+        other_edges = [
+            (index, distance)
+            for index, distance in hits
+            if index != self.selected_index and distance <= edge_tolerance
+        ]
+        if other_edges:
+            return "select", min(other_edges, key=lambda item: item[1])[0]
+
+        if selected_hit is not None:
+            return "native", self.selected_index
+
+        if hits:
+            target = min(
+                (index for index, _distance in hits),
+                key=lambda index: (
+                    max(1, self.boxes[index][2] - self.boxes[index][0])
+                    * max(1, self.boxes[index][3] - self.boxes[index][1])
+                ),
+            )
+            return "select", target
+        return "empty", None
+
     def eventFilter(self, watched, event):
         if watched is not self.canvas.viewport():
             return super().eventFilter(watched, event)
@@ -194,6 +363,16 @@ class CompositeROIWidget(AutoCropROIWidget):
             return False
 
         event_type = event.type()
+        if event_type in (QEvent.Type.UngrabMouse, QEvent.Type.Hide, QEvent.Type.Leave):
+            watched.unsetCursor()
+            if event_type == QEvent.Type.Leave:
+                return False
+            self._finish_grip()
+            self._drawing = False
+            self._draft.setVisible(False)
+            return False
+        if event_type == QEvent.Type.MouseButtonDblClick:
+            event_type = QEvent.Type.MouseButtonPress
         if event_type not in (
             QEvent.Type.MouseButtonPress,
             QEvent.Type.MouseMove,
@@ -202,23 +381,65 @@ class CompositeROIWidget(AutoCropROIWidget):
             return False
 
         scene_point = self.canvas.mapToScene(event.position().toPoint())
+        if self._grip is not None:
+            if event_type == QEvent.Type.MouseButtonRelease and event.button() == Qt.LeftButton:
+                self._drag_grip(scene_point, event)
+                return True
+            if event_type == QEvent.Type.MouseMove and event.buttons() & Qt.LeftButton:
+                self._drag_grip(scene_point, event)
+                return True
+            if event.buttons() & Qt.LeftButton and event.button() != Qt.LeftButton:
+                return True
+            # Recover from a release lost on focus change.
+            self._finish_grip()
         view_point = self.view.mapSceneToView(scene_point)
         x = float(view_point.x())
         y = float(view_point.y())
         w, h = self.image_size
         inside_image = 0 <= x <= w and 0 <= y <= h
 
+        if event_type == QEvent.Type.MouseMove and not event.buttons():
+            hit = self._grip_at(event.position())
+            if hit is None:
+                watched.unsetCursor()
+            else:
+                watched.setCursor(self._grip_cursor(hit[1]))
+            return False
+
         if event_type == QEvent.Type.MouseButtonPress:
-            if event.button() != Qt.LeftButton or not inside_image:
+            if event.button() != Qt.LeftButton:
                 return False
-            for index, box in enumerate(self.boxes):
-                x0, y0, x1, y1 = box
-                if x0 <= x <= x1 and y0 <= y <= y1:
-                    if index != self.selected_index:
-                        self.boxSelected.emit(index)
+            hit = self._grip_at(event.position())
+            if hit is not None:
+                index, slot = hit
+                if index != self.selected_index:
+                    self.boxSelected.emit(index)
+                    if self.selected_index != index:
                         return True
-                    # Current ROI keeps its native Auto Crop move/resize path.
-                    return False
+                handle = self.roi.getHandles()[slot]
+                watched.setCursor(self._grip_cursor(slot))
+                # Own this gesture until release. A stale scene hover target
+                # must not turn an immediate grip drag into a whole-box move.
+                self._grip = (handle, handle.scenePos() - scene_point, self.box())
+                self.roi.handleMoveStarted()
+                return True
+            if not inside_image:
+                return False
+            # In overlapping boxes, a visible edge of a non-selected outline
+            # must remain clickable even when the selected ROI covers it.
+            try:
+                pixel_x, pixel_y = self.view.viewPixelSize()
+                edge_tolerance = max(4.0, 8.0 * max(pixel_x, pixel_y))
+            except Exception:
+                edge_tolerance = 8.0
+            action, target = self._hit_box_target(x, y, edge_tolerance)
+            if action == "select":
+                self.boxSelected.emit(target)
+                return True
+            if action == "native":
+                # Body drags use the native Auto Crop move path.
+                return False
+
             self._drawing = True
             self._draw_start = QPointF(x, y)
             self._draw_current = QPointF(x, y)
@@ -239,7 +460,7 @@ class CompositeROIWidget(AutoCropROIWidget):
             and event.button() == Qt.LeftButton
         ):
             self._drawing = False
-            end = self._draw_current or QPointF(x, y)
+            end = QPointF(min(max(x, 0.0), float(w)), min(max(y, 0.0), float(h)))
             start = self._draw_start or end
             self._draft.setVisible(False)
             self._draw_start = None
@@ -344,6 +565,7 @@ class CompositeSplitReviewDialog(QDialog):
         event_logger=None,
         focus_record=None,
         redetect_current=None,
+        theme_controller=None,
     ):
         super().__init__(parent)
         self.backend = backend
@@ -368,9 +590,17 @@ class CompositeSplitReviewDialog(QDialog):
         self.output_keep = {}
         self._window_drag_offset = None
         self._fluent = _load_fluent()
+        self._theme_controller = theme_controller
         self._initial_global_dark = (
             bool(self._fluent["isDarkTheme"]()) if self._fluent else False
         )
+        self._preferred_theme = (
+            theme_controller.resolved
+            if theme_controller is not None
+            else type(self)._preferred_theme
+        )
+        if theme_controller is not None:
+            theme_controller.resolved_changed.connect(self.apply_theme)
         if self._fluent:
             self._fluent["setTheme"](
                 self._fluent["Theme"].DARK
@@ -763,15 +993,15 @@ class CompositeSplitReviewDialog(QDialog):
         dark = self._preferred_theme == "dark"
         palette = (
             {
-                "accepted": QColor("#23382b"),
-                "pending": QColor("#3a3020"),
-                "rejected": QColor("#3a2428"),
+                "accepted": QColor("#18452d"),
+                "pending": QColor("#4a3512"),
+                "rejected": QColor("#4b242a"),
             }
             if dark
             else {
-                "accepted": QColor("#dcefe2"),
-                "pending": QColor("#ffe8bd"),
-                "rejected": QColor("#efd6d8"),
+                "accepted": QColor("#d8f3df"),
+                "pending": QColor("#fff0c2"),
+                "rejected": QColor("#f9d7da"),
             }
         )
         for row in range(self.items.count()):
@@ -820,6 +1050,29 @@ class CompositeSplitReviewDialog(QDialog):
             baselines,
         )
 
+    def _update_output(self, item, index, box, keep):
+        h, w = self.current_image.shape[:2]
+        x0, y0, x1, y1 = AutoCropROIWidget.normalized_box(box, (w, h))
+        crop = self.current_image[y0:y1, x0:x1]
+        size = self.outputs.iconSize()
+        target = QSize(x1 - x0, y1 - y0).scaled(size, Qt.KeepAspectRatio)
+        # Avoid converting a multi-megapixel BGR crop to a full-size Qt pixmap
+        # for each mouse move. Only the card needs a downsampled copy.
+        if target.width() < x1 - x0 or target.height() < y1 - y0:
+            crop = cv2.resize(
+                crop, (max(1, target.width()), max(1, target.height())),
+                interpolation=cv2.INTER_AREA,
+            )
+        pixmap = self._pixmap_from_bgr(crop).scaled(
+            size, Qt.KeepAspectRatio, Qt.SmoothTransformation,
+        )
+        state = self._tr("推荐") if keep else self._tr("淘汰")
+        item.setIcon(QIcon(pixmap))
+        item.setText(
+            self._tr("输出 {index} · {state}").format(index=index + 1, state=state)
+            + f"\n{x1 - x0} × {y1 - y0}"
+        )
+
     def _render_outputs(self):
         if self.current < 0:
             return
@@ -829,33 +1082,17 @@ class CompositeSplitReviewDialog(QDialog):
             self._record_key(record),
             [True] * len(proposal.output_boxes),
         )
-        self.outputs.blockSignals(True)
-        self.outputs.clear()
-        if self.current_image is not None:
-            h, w = self.current_image.shape[:2]
-            for index, box in enumerate(proposal.output_boxes):
-                x0, y0, x1, y1 = AutoCropROIWidget.normalized_box(box, (w, h))
-                crop = self.current_image[y0:y1, x0:x1]
-                pixmap = self._pixmap_from_bgr(crop).scaled(
-                    self.outputs.iconSize(),
-                    Qt.KeepAspectRatio,
-                    Qt.SmoothTransformation,
-                )
-                state = self._tr("推荐") if keep[index] else self._tr("淘汰")
-                item = QListWidgetItem(
-                    QIcon(pixmap),
-                    self._tr("输出 {index} · {state}").format(
-                        index=index + 1,
-                        state=state,
-                    )
-                    + f"\n{x1 - x0} × {y1 - y0}",
-                )
-                item.setData(Qt.UserRole, index)
-                item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
-                item.setCheckState(Qt.Checked if keep[index] else Qt.Unchecked)
-                item.setTextAlignment(Qt.AlignHCenter | Qt.AlignTop)
-                self.outputs.addItem(item)
-        self.outputs.blockSignals(False)
+        with QSignalBlocker(self.outputs):
+            self.outputs.clear()
+            if self.current_image is not None:
+                for index, box in enumerate(proposal.output_boxes):
+                    item = QListWidgetItem()
+                    self._update_output(item, index, box, keep[index])
+                    item.setData(Qt.UserRole, index)
+                    item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+                    item.setCheckState(Qt.Checked if keep[index] else Qt.Unchecked)
+                    item.setTextAlignment(Qt.AlignHCenter | Qt.AlignTop)
+                    self.outputs.addItem(item)
         self.outputs.reflow()
         if self.outputs.count():
             self.outputs.setCurrentRow(
@@ -950,10 +1187,17 @@ class CompositeSplitReviewDialog(QDialog):
         proposal = self._proposal(self.records[self.current])
         if not (0 <= self.selected_box < len(proposal.output_boxes)):
             return
-        proposal.output_boxes[self.selected_box] = list(map(int, box))
-        self._render_outputs()
-        self._refresh_current_candidate_item()
-        self._update_current_labels()
+        index = self.selected_box
+        updated = list(map(int, box))
+        if proposal.output_boxes[index] == updated:
+            return
+        proposal.output_boxes[index] = updated
+        # Geometry changes do not affect other cards, counts or decisions.
+        # Preserve selection, scroll position and checkbox state during drag.
+        item = self.outputs.item(index)
+        if item is not None and self.current_image is not None:
+            with QSignalBlocker(self.outputs):
+                self._update_output(item, index, updated, item.checkState() == Qt.Checked)
 
     def roi_finished(self, box):
         self.roi_changed(box)
@@ -1103,8 +1347,15 @@ class CompositeSplitReviewDialog(QDialog):
                     [True] * len(proposal.output_boxes),
                 )
             )
-            if not self.accept_materialized(record, keep):
-                return
+            self.accept_button.setEnabled(False)
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            QApplication.processEvents()
+            try:
+                if not self.accept_materialized(record, keep):
+                    return
+            finally:
+                QApplication.restoreOverrideCursor()
+                self.accept_button.setEnabled(True)
             self.records.pop(self.current)
             self.changed()
             self.current = -1
@@ -1124,12 +1375,12 @@ class CompositeSplitReviewDialog(QDialog):
         )
         self.source_title.setText(self._tr("原图"))
         self.source_hint.setText(
-            self._tr("蓝框 = 当前框 · 空白处拖拽可新建")
+            self._tr("蓝色方块为当前框 · 拖动空心圆可直接调整其他框 · 空白处拖拽新建")
         )
         self.source_hint.setToolTip(
             self._tr(
-                "点击左侧框或右侧输出切换当前框；当前蓝框可拖动 / 缩放；"
-                "原图空白处直接拖拽可新建拆分框。"
+                "点击框或右侧输出切换选中。拖动手柄调整大小，拖动蓝框内部移动。"
+                "手柄重合时优先调整当前框。"
             )
         )
         self.outputs_title.setText(self._tr("输出预览"))
@@ -1177,6 +1428,9 @@ class CompositeSplitReviewDialog(QDialog):
     def toggle_theme(self):
         if not self._fluent:
             return
+        if self._theme_controller is not None:
+            self._theme_controller.toggle()
+            return
         theme = "dark" if self._preferred_theme != "dark" else "light"
         self.apply_theme(theme)
 
@@ -1199,6 +1453,7 @@ class CompositeSplitReviewDialog(QDialog):
                 "QListWidget#CompositeCandidateList,"
                 "QListWidget#CompositeOutputGrid {"
                 "background:transparent; border:none; outline:none; }"
+                "QListWidget#CompositeCandidateList { selection-background-color:transparent; }"
                 "QListWidget#CompositeCandidateList::item {"
                 "border:1px solid #3f4448; border-radius:8px;"
                 "padding:5px; margin:2px; }"
@@ -1219,6 +1474,7 @@ class CompositeSplitReviewDialog(QDialog):
                 "QListWidget#CompositeCandidateList,"
                 "QListWidget#CompositeOutputGrid {"
                 "background:transparent; border:none; outline:none; }"
+                "QListWidget#CompositeCandidateList { selection-background-color:transparent; }"
                 "QListWidget#CompositeCandidateList::item {"
                 "border:1px solid #d6dbe1; border-radius:8px;"
                 "padding:5px; margin:2px; }"
@@ -1234,7 +1490,7 @@ class CompositeSplitReviewDialog(QDialog):
             )
 
     def closeEvent(self, event):
-        if self._fluent:
+        if self._fluent and self._theme_controller is None:
             self._fluent["setTheme"](
                 self._fluent["Theme"].DARK
                 if self._initial_global_dark

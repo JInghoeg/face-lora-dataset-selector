@@ -12,7 +12,8 @@ from types import SimpleNamespace
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PIL import Image, ImageDraw
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtTest import QTest
 from PySide6.QtGui import QFont, QFontDatabase
 from PySide6.QtWidgets import QApplication
 
@@ -21,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from ui.qt.composite_split_review import CompositeSplitReviewDialog
+from ui.qt.modern_theme import ModernThemeController
 
 
 @dataclass
@@ -142,6 +144,7 @@ def build_dialog(root: Path):
             manual=True,
         )
 
+    theme = ModernThemeController("light")
     dialog = CompositeSplitReviewDialog(
         backend,
         rs,
@@ -150,8 +153,156 @@ def build_dialog(root: Path):
         root / "thumbs",
         focus_record=rs[1],
         redetect_current=redetect,
+        theme_controller=theme,
     )
+    dialog._smoke_theme_controller = theme
     return dialog, rs, changed, materialized
+
+
+def assert_overlap_gestures():
+    """Exercise the viewport filter, live handles and output cards together."""
+    with tempfile.TemporaryDirectory() as td:
+        dialog, rs, changes, _ = build_dialog(Path(td))
+        app = QApplication.instance()
+        dialog.show()
+        preview = dialog.roi_preview
+        viewport = preview.canvas.viewport()
+        record = rs[1]
+        model = record.composite_proposal
+        switches = []
+        preview.boxSelected.connect(switches.append)
+
+        def load(boxes, active):
+            model.output_boxes = [list(b) for b in boxes]
+            model.baseline_boxes = [list(b) for b in boxes]
+            dialog.show_row(1)
+            dialog.select_box(active)
+            pump(app)
+            switches.clear()
+            changes.clear()
+
+        def point(x, y):
+            scene = preview.view.mapViewToScene(QPointF(x, y))
+            return preview.canvas.mapFromScene(scene)
+
+        def drag(start, delta):
+            QTest.mouseMove(viewport, start)
+            QTest.mousePress(viewport, Qt.LeftButton, Qt.NoModifier, start)
+            QTest.mouseMove(viewport, start + delta / 2, 20)
+            QTest.mouseMove(viewport, start + delta, 20)
+            QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, start + delta)
+            pump(app)
+
+        def resize(index, offset, delta, active):
+            before = [b[:] for b in model.output_boxes]
+            other = 1 - active
+            other_card = dialog.outputs.item(other)
+            handle = preview.roi.getHandles()[index]
+            start = preview.canvas.mapFromScene(handle.scenePos()) + offset
+            n = len(changes)
+            drag(start, delta)
+            assert not switches, (index, switches)
+            assert dialog.selected_box == dialog.outputs.currentRow() == active
+            assert model.output_boxes[other] == before[other]
+            assert len(model.output_boxes) == 2
+            assert preview.boxes == model.output_boxes
+            assert model.output_boxes[active] == preview.box()
+            assert len(changes) == n + 1
+            assert dialog.outputs.item(other) is other_card
+            # Resize only the sides owned by this handle. A move is not a pass.
+            x, y = offset.x(), offset.y()
+            sides = (x < 0, y < 0, x > 0, y > 0)
+            for i, (old, new) in enumerate(zip(before[active], preview.box())):
+                if sides[i]:
+                    assert new < old if i < 2 else new > old, (index, old, new)
+                else:
+                    assert new == old, (index, old, new)
+
+        inner = [400, 300, 920, 700]
+        outer = [140, 110, 1300, 910]
+        load([inner, outer], 0)
+        # Hit the OUTER half of all four corners and all four edge grips.
+        for i, (dx, dy) in enumerate((
+            (-1, -1), (0, -1), (1, -1), (-1, 0),
+            (1, 0), (-1, 1), (0, 1), (1, 1),
+        )):
+            resize(i, QPoint(dx, dy) * 2, QPoint(dx, dy) * 12, 0)
+        assert model.baseline_boxes == [inner, outer]
+        dialog.reset_current_box()
+        assert model.output_boxes == [inner, outer]
+
+        # A hollow grip is a one-gesture resize target, including when the
+        # entire inactive box is inside the selected one. Start on the outer
+        # half so an edge-only or containment-only implementation fails.
+        for i, (dx, dy) in enumerate((
+            (-1, -1), (0, -1), (1, -1), (-1, 0),
+            (1, 0), (-1, 1), (0, 1), (1, 1),
+        )):
+            load([outer, inner], 0)
+            x = (400, 660, 920)[dx + 1]
+            y = (300, 500, 700)[dy + 1]
+            start = point(x, y) + QPoint(dx, dy) * 3
+            drag(start, QPoint(dx, dy) * 14)
+            assert switches == [1], (i, switches)
+            assert dialog.selected_box == dialog.outputs.currentRow() == 1
+            assert model.output_boxes[0] == outer
+            assert preview.boxes == model.output_boxes
+            assert len(changes) == 1 and len(model.output_boxes) == 2
+            for old, new, direction in zip(inner, preview.box(), (
+                min(dx, 0), min(dy, 0), max(dx, 0), max(dy, 0)
+            )):
+                if direction:
+                    assert (new - old) * direction > 0, (i, old, new)
+                else:
+                    assert new == old
+
+        # A click alone only activates. Both coincident grips must then
+        # resolve to the current selection even if its index is higher.
+        load([outer, inner], 0)
+        QTest.mouseMove(viewport, point(920, 500))
+        pump(app)
+        assert not switches and dialog.selected_box == 0
+        assert viewport.cursor().shape() == Qt.SizeHorCursor
+        QTest.mouseClick(viewport, Qt.LeftButton, Qt.NoModifier, point(920, 500))
+        pump(app)
+        assert switches == [1] and not changes
+        assert model.output_boxes == [outer, inner]
+        load([inner, inner], 1)
+        resize(4, QPoint(2, 0), QPoint(20, 0), 1)
+
+        # Drag from the padded margin, beyond the source, back into the
+        # image. A stationary grip click must not modify the proposal.
+        load([[0, 120, 910, 680], outer], 0)
+        QTest.mouseClick(viewport, Qt.LeftButton, Qt.NoModifier, point(0, 400))
+        assert not changes and not switches
+        drag(point(0, 400) - QPoint(2, 0), QPoint(24, 0))
+        assert model.output_boxes[0][0] > 0
+        assert model.output_boxes[1] == outer and not switches
+        assert len(changes) == 1
+
+        # Reverse the stacking order, cross a coincident edge, then grab
+        # again at the new position without clicking a card to refresh it.
+        neighbor = [918, 240, 1360, 860]
+        load([neighbor, inner], 1)
+        dialog.outputs.item(1).setCheckState(Qt.Unchecked)
+        resize(4, QPoint(2, 0), QPoint(35, 0), 1)
+        resize(4, QPoint(2, 0), QPoint(20, 0), 1)
+        assert dialog.outputs.item(1).checkState() == Qt.Unchecked
+        assert dialog.output_keep[record.sample_id] == [True, False]
+        QTest.mouseClick(viewport, Qt.LeftButton, Qt.NoModifier, point(1358, 500))
+        pump(app)
+        assert switches == [0]
+        assert dialog.selected_box == dialog.outputs.currentRow() == 0
+        # A visible nested outline remains selectable, and an empty drag
+        # must still create exactly one new box.
+        load([outer, inner], 0)
+        QTest.mouseClick(viewport, Qt.LeftButton, Qt.NoModifier, point(402, 500))
+        pump(app)
+        assert switches == [1] and dialog.selected_box == 1
+        drag(point(1360, 300), point(1530, 560) - point(1360, 300))
+        assert len(model.output_boxes) == 3 and dialog.selected_box == 2
+        dialog.close()
+        pump(app)
 
 
 def assert_core_interactions():
@@ -162,6 +313,14 @@ def assert_core_interactions():
         pump(app)
 
         assert dialog.current == 1
+        assert dialog._smoke_theme_controller.preference == "light"
+        dialog.toggle_theme()
+        pump(app)
+        assert dialog._smoke_theme_controller.preference == "dark"
+        assert dialog._preferred_theme == "dark"
+        dialog._smoke_theme_controller.set_preference("light")
+        pump(app)
+        assert dialog._preferred_theme == "light"
         assert dialog.redetect_button.isVisible()
         assert dialog.reset_button.isVisible() and dialog.reset_button.isEnabled()
         assert dialog.delete_button.isVisible() and dialog.delete_button.isEnabled()
@@ -172,6 +331,44 @@ def assert_core_interactions():
         pump(app)
         assert dialog.selected_box == 1
         assert dialog.outputs.currentRow() == 1
+
+        # HUMAN-QA regression: the selected ROI and its handles stay above
+        # overlapping outlines and own a press on the selected edge. A clearly
+        # exposed edge of another box must still remain selectable.
+        preview = dialog.roi_preview
+        assert preview._other_outlines
+        for layer in preview._active_marks:
+            assert len(layer.points()) == 8 and layer.opts["symbol"] == "s"
+            assert layer.opts["brush"].color().alpha() > 0
+        for layer in preview._inactive_marks:
+            assert len(layer.points()) == 16 and layer.opts["symbol"] == "o"
+            assert layer.opts["brush"].style() == Qt.NoBrush
+            assert layer.zValue() < preview._active_marks[0].zValue()
+        assert all(
+            preview.roi.zValue() > outline.zValue()
+            for outline in preview._other_outlines
+        )
+        preview.boxes = [
+            [100, 100, 520, 520],
+            [518, 280, 760, 720],
+        ]
+        preview.selected_index = 0
+        assert preview._hit_box_target(519, 400, 8.0) == ("native", 0)
+        preview.boxes = [
+            [100, 100, 520, 520],
+            [300, 280, 760, 720],
+        ]
+        assert preview._hit_box_target(301, 400, 8.0) == ("select", 1)
+        assert preview._hit_box_target(380, 380, 8.0) == ("native", 0)
+        preview.selected_index = -1
+        preview.boxes = [
+            [100, 100, 800, 800],
+            [250, 250, 500, 500],
+        ]
+        assert preview._hit_box_target(350, 350, 8.0) == ("select", 1)
+        # Restore production state before the remaining edit tests.
+        dialog.select_box(1)
+        pump(app)
 
         # Reset only the selected box to its own baseline.
         p = rs[1].composite_proposal
@@ -215,6 +412,8 @@ def assert_core_interactions():
         assert dialog.reset_button.isVisible() and not dialog.reset_button.isEnabled()
         assert dialog.delete_button.isVisible() and not dialog.delete_button.isEnabled()
         assert not dialog.accept_button.isEnabled()
+        assert all(len(layer.points()) == 0
+                   for layer in preview._active_marks + preview._inactive_marks)
         assert dialog.outputs.count() == 0
 
         dialog.redetect_current()
@@ -280,6 +479,7 @@ def main():
             if families:
                 app.setFont(QFont(families[0], 10))
 
+    assert_overlap_gestures()
     assert_core_interactions()
     print("Composite production interactions: PASS")
 

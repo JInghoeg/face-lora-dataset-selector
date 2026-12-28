@@ -152,7 +152,9 @@ def main() -> int:
         window.show()
         qapp.processEvents()
 
-        assert window.windowTitle() == "LoRA 数据集筛选与字幕清理"
+        qa = app.qa_version(app.APP_DIR)
+        expected_zh_title = "LoRA 数据集筛选与字幕清理" + (f" · QA {qa}" if qa else "")
+        assert window.windowTitle() == expected_zh_title
         assert window.tabs.tabText(window.dataset_tab_index) == "LoRA 数据集筛选"
         assert window.duplicate_review_btn.text() == "重复组 复核…"
         assert window.composite_btn.text() == "组合图拆分 复核…"
@@ -190,7 +192,8 @@ def main() -> int:
         # Exercise the actual global UI selector while the dialog stays open.
         select_language(window, "en_US")
         assert manager.language == "en_US"
-        assert window.windowTitle() == "LoRA Dataset Selector & Text Cleanup"
+        expected_en_title = "LoRA Dataset Selector & Text Cleanup" + (f" · QA {qa}" if qa else "")
+        assert window.windowTitle() == expected_en_title
         assert window.tabs.tabText(window.dataset_tab_index) == "LoRA Dataset Selector"
         assert window.duplicate_review_btn.text() == "Duplicate Group Review…"
         assert window.composite_btn.text() == "Composite Split Review…"
@@ -236,8 +239,11 @@ def main() -> int:
 
         text_tab = window.sub
         assert text_tab is not None
-        assert text_tab.pick_input_btn.text() == "Select Input Folder"
-        assert text_tab.scan.text() == "Scan Text"
+        assert text_tab.pick_input_btn.text() == "Change"
+        assert text_tab.scan.text() == "Rescan Text"
+        assert text_tab.title_label.text() == "Text Cleanup"
+        assert text_tab.preview_btn.text() == "Preview Current Repair"
+        assert text_tab.batch_btn.text() == "Batch Process to New Folder"
         assert text_tab.method.currentText() == "AI Repair (MI-GAN)"
         assert text_tab.method.currentData() == "AI 修复（MI-GAN）"
         assert text_tab.view.currentText() == "All Images"
@@ -317,7 +323,7 @@ def main() -> int:
 
         select_language(window, "zh_CN")
         assert manager.language == "zh_CN"
-        assert window.windowTitle() == "LoRA 数据集筛选与字幕清理"
+        assert window.windowTitle() == expected_zh_title
         assert dialog.windowTitle() == "自动裁剪复核"
         assert dialog.accept_button.text() == "接受当前裁剪框"
         assert window.duplicate_review_btn.text() == "重复组 复核…"
@@ -328,7 +334,10 @@ def main() -> int:
         assert window.filter_box.title() == '1. 筛选：只决定“显示哪些图片”'
         assert window.view_combo.currentText() == "全部"
         assert app.combo_value(window.view_combo) == "全部"
-        assert window.sub.pick_input_btn.text() == "选择输入目录"
+        assert window.sub.pick_input_btn.text() == "更改"
+        assert window.sub.scan.text() == "重新扫描文字"
+        assert window.sub.title_label.text() == "文字清理"
+        assert window.sub.preview_btn.text() == "预览当前修复"
         assert window.sub.method.currentText() == "AI 修复（MI-GAN）"
         assert window.sub.method.currentData() == "AI 修复（MI-GAN）"
         assert duplicate_dialog.windowTitle() == "重复组人工复核"

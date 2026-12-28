@@ -11,6 +11,7 @@ on:
       - "src/application/**"
       - "requirements/runtime.txt"
       - "packaging/portable.spec"
+      - "tests/historical_dataset_progress_thread_smoke.py"
       - ".github/workflows/auto-crop-roi.yml"
   pull_request:
     paths:
@@ -20,6 +21,7 @@ on:
       - "src/application/**"
       - "requirements/runtime.txt"
       - "packaging/portable.spec"
+      - "tests/historical_dataset_progress_thread_smoke.py"
       - ".github/workflows/auto-crop-roi.yml"
 
 concurrency:
@@ -60,6 +62,11 @@ jobs:
         shell: pwsh
         run: |
           python app.py --self-test
+
+      - name: Historical dataset progress GUI-thread smoke
+        shell: pwsh
+        run: |
+          python tests/historical_dataset_progress_thread_smoke.py
 
       - name: Offscreen RectROI smoke
         shell: pwsh

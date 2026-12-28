@@ -5,6 +5,8 @@ import importlib.util
 import json
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,6 +29,7 @@ from infrastructure.inference_runtime import (
     create_ort_session,
     inference_runtime_generation,
     provider_plan,
+    run_ort_session,
     runtime_snapshot,
 )
 from infrastructure.settings_store import JsonSettingsStore
@@ -184,3 +187,78 @@ configure_inference_runtime("cpu")
 assert provider_plan(FakeOrt).providers == ("CPUExecutionProvider",)
 
 print("Settings + inference runtime smoke OK")
+
+
+class BlockingRunSession:
+    active = 0
+    max_active = 0
+    guard = threading.Lock()
+    first_entered = threading.Event()
+    second_entered = threading.Event()
+    release = threading.Event()
+
+    def __init__(self, provider):
+        self.provider = provider
+
+    def get_providers(self):
+        return [self.provider, "CPUExecutionProvider"]
+
+    @classmethod
+    def reset(cls):
+        with cls.guard:
+            cls.active = 0
+            cls.max_active = 0
+        cls.first_entered.clear()
+        cls.second_entered.clear()
+        cls.release.clear()
+
+    def run(self, *args, **kwargs):
+        with type(self).guard:
+            type(self).active += 1
+            type(self).max_active = max(type(self).max_active, type(self).active)
+            if type(self).active >= 1:
+                type(self).first_entered.set()
+            if type(self).active >= 2:
+                type(self).second_entered.set()
+        try:
+            type(self).release.wait(2.0)
+            return ["ok"]
+        finally:
+            with type(self).guard:
+                type(self).active -= 1
+
+
+# Different DirectML sessions must not execute Run() concurrently.
+BlockingRunSession.reset()
+dml_a = BlockingRunSession("DmlExecutionProvider")
+dml_b = BlockingRunSession("DmlExecutionProvider")
+t1 = threading.Thread(target=lambda: run_ort_session(dml_a, None, {}))
+t2 = threading.Thread(target=lambda: run_ort_session(dml_b, None, {}))
+t1.start()
+assert BlockingRunSession.first_entered.wait(1.0)
+t2.start()
+time.sleep(0.05)
+assert BlockingRunSession.max_active == 1
+assert not BlockingRunSession.second_entered.is_set()
+BlockingRunSession.release.set()
+t1.join(1.0)
+t2.join(1.0)
+assert not t1.is_alive() and not t2.is_alive()
+
+# CPU sessions keep their existing concurrency.
+BlockingRunSession.reset()
+cpu_a = BlockingRunSession("CPUExecutionProvider")
+cpu_b = BlockingRunSession("CPUExecutionProvider")
+t1 = threading.Thread(target=lambda: run_ort_session(cpu_a, None, {}))
+t2 = threading.Thread(target=lambda: run_ort_session(cpu_b, None, {}))
+t1.start()
+assert BlockingRunSession.first_entered.wait(1.0)
+t2.start()
+assert BlockingRunSession.second_entered.wait(1.0)
+assert BlockingRunSession.max_active >= 2
+BlockingRunSession.release.set()
+t1.join(1.0)
+t2.join(1.0)
+assert not t1.is_alive() and not t2.is_alive()
+
+print("DirectML global Run serialization smoke OK")

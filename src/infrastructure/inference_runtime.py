@@ -19,6 +19,7 @@ _ACCELERATOR_PROVIDERS = (
 _CPU_PROVIDER = "CPUExecutionProvider"
 
 _LOCK = RLock()
+_DML_RUN_LOCK = RLock()
 _preference = "auto"
 _generation = 0
 _last_active_provider = ""
@@ -184,6 +185,25 @@ def create_ort_session(
             )
             return session
         raise
+
+
+def run_ort_session(session, *args, **kwargs):
+    """Run one ORT inference with a process-wide DirectML safety gate.
+
+    ONNX Runtime's DirectML provider has had Windows multithreading regressions
+    where separate sessions running concurrently can hang or crash natively.
+    Keep CPU/CUDA behavior unchanged, but serialize Run() calls across every
+    DirectML-backed session in this process.
+    """
+    try:
+        providers = tuple(session.get_providers())
+    except Exception:
+        providers = ()
+
+    if providers and providers[0] == "DmlExecutionProvider":
+        with _DML_RUN_LOCK:
+            return session.run(*args, **kwargs)
+    return session.run(*args, **kwargs)
 
 
 def runtime_snapshot(ort_module) -> InferenceRuntimeSnapshot:
