@@ -83,11 +83,9 @@ class CompositeROIWidget(AutoCropROIWidget):
     boxSelected = Signal(int)
     boxCreated = Signal(object)
 
-    OUTLINE_COLORS = ("#5dade2", "#58d68d", "#af7ac5", "#f5b041", "#ec7063")
+    OUTLINE_COLORS = ("#e4a536", "#3eb983", "#b993e8", "#e98957", "#ed7183")
 
     def __init__(self, parent=None):
-        # AutoCropROIWidget.__init__ calls self.set_theme(), so Composite-owned
-        # state used by the override must exist before entering the parent.
         self.boxes = []
         self.selected_index = -1
         self._other_outlines = []
@@ -104,19 +102,52 @@ class CompositeROIWidget(AutoCropROIWidget):
         self.view.addItem(self._draft)
         self._draft.setZValue(40)
         self._draft.setVisible(False)
-        self.roi.setPen(pg.mkPen("#60cdff", width=3))
+        self.roi.setPen(pg.mkPen("#1799ef", width=3))
+        self.roi.hoverPen = pg.mkPen("#0582df", width=3)
         # Non-selected outlines remain visible/clickable at z=20, but the
         # active ROI and its handles must always render above them.
         self.roi.setZValue(30)
+        # One real ROI owns resizing. Two pairs of paint-only scatter layers
+        # draw all grips at constant screen size without allocating more ROIs.
+        self._anchors = tuple((h["pos"].x(), h["pos"].y()) for h in self.roi.handles)
+        for handle in self.roi.getHandles():
+            handle.setOpacity(0)  # replace native diamonds, keep movePoint
+        self._inactive_marks = self._make_marks(31, "o", 10, None)
+        self._active_marks = self._make_marks(33, "s", 11, "#0582df")
+        self._inactive_points = []
         self.regionChanged.connect(self._remember_box)
         self.canvas.viewport().installEventFilter(self)
 
-    def set_theme(self, dark):
-        super().set_theme(dark)
-        self._refresh_outlines()
+    def _make_marks(self, z, shape, size, fill):
+        layers = []
+        for pen, width in (("#162638", 4), ("#ffffff", 2)):
+            marks = pg.ScatterPlotItem(
+                symbol=shape, size=size, pen=pg.mkPen(pen, width=width),
+                brush=pg.mkBrush(fill), pxMode=True, antialias=True,
+            )
+            marks.setZValue(z)
+            marks.setAcceptedMouseButtons(Qt.NoButton)
+            self.view.addItem(marks, ignoreBounds=True)
+            layers.append(marks)
+            z += 1
+        return layers
+
+    def _grip_points(self, box):
+        x0, y0, x1, y1 = box
+        return [(x0 + u * (x1 - x0), y0 + v * (y1 - y0)) for u, v in self._anchors]
+
+    def _paint_active(self):
+        visible = self.selected_index >= 0 and self.roi.isVisible()
+        points = self._grip_points(self.box()) if visible else []
+        for layer in self._active_marks:
+            if points:
+                layer.setData(pos=points)
+            else:
+                layer.clear()
 
     def set_boxes(self, bgr, boxes, selected=0, baselines=None):
         self._grip = None
+        self.canvas.viewport().unsetCursor()
         self._drawing = False
         self._draft.setVisible(False)
         self.boxes = [list(map(int, box)) for box in boxes]
@@ -140,7 +171,7 @@ class CompositeROIWidget(AutoCropROIWidget):
             # Composite reset is a button action; avoid a second dashed box
             # competing with the multi-box outlines.
             self.auto_outline.setVisible(False)
-            self.roi.setVisible(True)
+            self.roi.setVisible(bool(self.image_size[0]))
         else:
             self.selected_index = -1
             self._set_image_only(bgr)
@@ -184,8 +215,20 @@ class CompositeROIWidget(AutoCropROIWidget):
         visible = [
             (index, box)
             for index, box in enumerate(self.boxes)
-            if index != self.selected_index
+            if index != self.selected_index and self.image_size[0]
         ]
+        self._inactive_points = [
+            (index, slot, QPointF(x, y))
+            for index, box in visible
+            for slot, (x, y) in enumerate(self._grip_points(box))
+        ]
+        points = [(pt.x(), pt.y()) for _, _, pt in self._inactive_points]
+        for layer in self._inactive_marks:
+            if points:
+                layer.setData(pos=points)
+            else:
+                layer.clear()
+        self._paint_active()
         self._ensure_outlines(len(visible))
         for slot, (index, box) in enumerate(visible):
             x0, y0, x1, y1 = box
@@ -203,22 +246,41 @@ class CompositeROIWidget(AutoCropROIWidget):
         # resize or programmatic edit, even before the next card selection.
         if 0 <= self.selected_index < len(self.boxes):
             self.boxes[self.selected_index] = list(box)
+            self._paint_active()
 
     def _grip_at(self, pos):
-        # Half of a handle lies outside its source rectangle. Pick the
-        # nearest live handle in logical viewport pixels, even at image edges.
+        # Pick in logical screen pixels, including the half outside the box.
+        # Square hit areas cover the corners of the active markers.
         if not self.roi.isVisible() or self.selected_index < 0:
             return None
         transform = self.canvas.viewportTransform()
-        nearest, best = None, 7.0 ** 2
-        for handle in self.roi.getHandles():
-            if not handle.isVisible():
-                continue
+        best, nearest = float("inf"), None
+        for slot, handle in enumerate(self.roi.getHandles()):
             delta = transform.map(handle.scenePos()) - pos
             distance = QPointF.dotProduct(delta, delta)
+            if max(abs(delta.x()), abs(delta.y())) <= 8 and distance <= best:
+                best, nearest = distance, (self.selected_index, slot)
+        if nearest is not None:
+            return nearest
+        # Inactive markers use the same image points for drawing and picking.
+        # Do not start a second ROI or give a buried grip priority over a
+        # visible active one.
+        best = 8.0 ** 2
+        image_to_screen = self.image_item.sceneTransform() * transform
+        for index, slot, point in self._inactive_points:
+            delta = image_to_screen.map(point) - pos
+            distance = QPointF.dotProduct(delta, delta)
             if distance <= best:
-                nearest, best = handle, distance
+                best, nearest = distance, (index, slot)
         return nearest
+
+    def _grip_cursor(self, slot):
+        u, v = self._anchors[slot]
+        if u == 0.5:
+            return Qt.SizeVerCursor
+        if v == 0.5:
+            return Qt.SizeHorCursor
+        return Qt.SizeFDiagCursor if u == v else Qt.SizeBDiagCursor
 
     def _finish_grip(self):
         if self._grip is None:
@@ -301,7 +363,10 @@ class CompositeROIWidget(AutoCropROIWidget):
             return False
 
         event_type = event.type()
-        if event_type in (QEvent.Type.UngrabMouse, QEvent.Type.Hide):
+        if event_type in (QEvent.Type.UngrabMouse, QEvent.Type.Hide, QEvent.Type.Leave):
+            watched.unsetCursor()
+            if event_type == QEvent.Type.Leave:
+                return False
             self._finish_grip()
             self._drawing = False
             self._draft.setVisible(False)
@@ -333,11 +398,26 @@ class CompositeROIWidget(AutoCropROIWidget):
         w, h = self.image_size
         inside_image = 0 <= x <= w and 0 <= y <= h
 
+        if event_type == QEvent.Type.MouseMove and not event.buttons():
+            hit = self._grip_at(event.position())
+            if hit is None:
+                watched.unsetCursor()
+            else:
+                watched.setCursor(self._grip_cursor(hit[1]))
+            return False
+
         if event_type == QEvent.Type.MouseButtonPress:
             if event.button() != Qt.LeftButton:
                 return False
-            handle = self._grip_at(event.position())
-            if handle is not None:
+            hit = self._grip_at(event.position())
+            if hit is not None:
+                index, slot = hit
+                if index != self.selected_index:
+                    self.boxSelected.emit(index)
+                    if self.selected_index != index:
+                        return True
+                handle = self.roi.getHandles()[slot]
+                watched.setCursor(self._grip_cursor(slot))
                 # Own this gesture until release. A stale scene hover target
                 # must not turn an immediate grip drag into a whole-box move.
                 self._grip = (handle, handle.scenePos() - scene_point, self.box())
@@ -1295,12 +1375,12 @@ class CompositeSplitReviewDialog(QDialog):
         )
         self.source_title.setText(self._tr("原图"))
         self.source_hint.setText(
-            self._tr("蓝框 = 当前框 · 空白处拖拽可新建")
+            self._tr("蓝色方块为当前框 · 拖动空心圆可直接调整其他框 · 空白处拖拽新建")
         )
         self.source_hint.setToolTip(
             self._tr(
-                "点击左侧框或右侧输出切换当前框；当前蓝框可拖动 / 缩放；"
-                "原图空白处直接拖拽可新建拆分框。"
+                "点击框或右侧输出切换选中。拖动手柄调整大小，拖动蓝框内部移动。"
+                "手柄重合时优先调整当前框。"
             )
         )
         self.outputs_title.setText(self._tr("输出预览"))

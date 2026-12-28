@@ -83,11 +83,13 @@ Historical repository note:
 
 ## Current objective
 
-**2026-12-28 — QA v0.4.3, Draft #113, integration/v04-settings-text-duplicate-qa.** The user authorized fixes to Auto Crop navigation (item 2) and overlapping Composite Split handles (item 4), repository synchronization and one-command incremental delivery. Keep the source PRs separate. No release or merge requested.
+**2026-12-28 — QA v0.4.4, Draft #113, integration/v04-settings-text-duplicate-qa.** The user authorized fixes to Auto Crop navigation (item 2) and overlapping Composite Split handles (item 4), repository synchronization and one-command incremental delivery. Keep the source PRs separate. No release or merge requested.
 
-- QA v0.4.1 (`3de17072`, artifact `17121005040`) is the last confirmed workstation baseline. Items 1, 3, 5 and 7 passed there (theme, cancel/folder change, last folder, clean exit). Items 2 and 4 failed. Item 6, DirectML concurrency, was not exercised.
-- QA v0.4.2 (`97009c9e`) built successfully but was never confirmed installed. Focus moving away from the strip and a press on the outside half of a visible handle still exposed interaction failures in Qt. Do not require that intermediate update.
+- QA v0.4.1 (`3de17072`, artifact `17121005040`) was an earlier workstation baseline. Items 1, 3, 5 and 7 passed there (theme, cancel/folder change, last folder, clean exit). Items 2 and 4 failed. Item 6, DirectML concurrency, was not exercised.
+- QA v0.4.2 (`97009c9e`, artifact `17125465684`) was confirmed installed via the workstation marker. Focus moving away from the strip and a press on the outside half of a visible handle still exposed interaction failures in Qt. Do not require that intermediate update.
 - QA v0.4.3 uses window-scoped candidate navigation and active resize grips with viewport-based picking. Regression coverage sends keys to the window and press/move/release to the real canvas. The delivery workflow binds the target to the current commit and checks in-place upgrade, cache preservation and cleanup.
+- QA v0.4.3 (`5b24d0d0`, artifact `18007557292`) was delivered via #122. The latest feedback requests visible handles on inactive boxes. Preserve both supported upgrade paths because the current local marker after that delivery has not been reported.
+- QA v0.4.4 shows solid blue squares on the active box and hollow circles on other boxes. Pressing an inactive handle activates and resizes in one gesture. Coincident handles favor the active box. The output cards remain available for exact overlaps.
 - The isolated DirectML QA version does not change the stable v0.3.1 release. Keep #112 open and HUMAN UNVERIFIED.
 
 Integrated modules:
@@ -141,7 +143,7 @@ Execution ordering among these directions is intentionally **not inferred here**
 
 ## Next action
 
-1. Use the Windows checks and versioned delta on the latest #113 commit. Deliver the checked v0.4.1 → v0.4.3 update to the existing managed QA installation. Preserve stable v0.3.1, datasets, models and review state.
+1. Use the Windows checks and versioned delta on the latest #113 commit. Match the local managed installation by QA version and artifact ID before selecting its v0.4.2 or v0.4.3 → v0.4.4 delta. Leave the separate legacy installation untouched. Preserve stable v0.3.1, datasets, models and review state.
 2. Confirm the first Left/Right input and overlapping resize gestures on the workstation. Record results separately from automation. Retain #112 and concurrency QA until there is applicable evidence.
 
 ## Do not repeat

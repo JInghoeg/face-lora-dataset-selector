@@ -16,7 +16,30 @@ permissions:
   actions: read
 
 jobs:
+  sources:
+    runs-on: ubuntu-latest
+    outputs:
+      versions: ${{ steps.read.outputs.versions }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        shell: python
+        run: |
+          import json, os, re
+          from pathlib import Path
+          primary = json.loads(Path("QA_BASE.json").read_text(encoding="utf-8-sig"))
+          versions = [item["qa_version"] for item in [primary, *primary.get("additional_bases", [])]]
+          if len(versions) != len(set(versions)) or not all(re.fullmatch(r"v[0-9]+[.][0-9]+[.][0-9]+", v) for v in versions):
+              raise ValueError("Expected unique QA source versions")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print("versions=" + json.dumps(versions), file=output)
+
   versioned-delta:
+    needs: sources
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(needs.sources.outputs.versions) }}
     runs-on: windows-latest
     timeout-minutes: 40
     env:
@@ -27,10 +50,18 @@ jobs:
       - name: Resolve QA base and target artifact
         id: qa
         env:
+          BASE_VERSION: ${{ matrix.version }}
           TARGET_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         shell: pwsh
         run: |
-          $base = Get-Content -LiteralPath "QA_BASE.json" -Raw | ConvertFrom-Json
+          $primary = Get-Content -LiteralPath "QA_BASE.json" -Raw | ConvertFrom-Json
+          $base = @($primary; $primary.additional_bases) | Where-Object { $_.qa_version -eq $env:BASE_VERSION }
+          if ($null -eq $base) { throw "Unknown QA source." }
+          $info = gh api "repos/JInghoeg/face-lora-dataset-selector/actions/artifacts/$($base.artifact_id)" | ConvertFrom-Json
+          if ($info.expired -or $info.name -ne $base.artifact_name -or
+              [string]$info.workflow_run.id -ne $base.run_id -or $info.workflow_run.head_sha -ne $base.commit) {
+            throw "QA source build mismatch."
+          }
           $targetVersion = (Get-Content -LiteralPath "QA_VERSION.txt" -Raw).Trim()
           if ($base.qa_version -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw "Invalid base QA version." }
           if ($targetVersion -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw "Invalid target QA version." }

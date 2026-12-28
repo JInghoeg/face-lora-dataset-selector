@@ -117,8 +117,8 @@
     <message><source>输出 {index}</source><translation>Output {index}</translation></message>
     <message><source>检查原图、调整拆分框、选择保留输出并确认当前候选</source><translation>Inspect the source, adjust split boxes, choose outputs, and confirm the current candidate</translation></message>
     <message><source>原图</source><translation>Source</translation></message>
-    <message><source>蓝框 = 当前框 · 空白处拖拽可新建</source><translation>Blue = current box · Drag empty space to create</translation></message>
-    <message><source>点击左侧框或右侧输出切换当前框；当前蓝框可拖动 / 缩放；原图空白处直接拖拽可新建拆分框。</source><translation>Click a source box or output card to select it; drag/resize the current blue box; drag empty source space to create a new split box.</translation></message>
+    <message><source>蓝色方块为当前框 · 拖动空心圆可直接调整其他框 · 空白处拖拽新建</source><translation>Blue squares mark the selection · Drag rings to resize other boxes · Drag empty space to create</translation></message>
+    <message><source>点击框或右侧输出切换选中。拖动手柄调整大小，拖动蓝框内部移动。手柄重合时优先调整当前框。</source><translation>Click a box or output to select it. Drag handles to resize or drag inside the blue box to move it. Overlapping handles favor the selected box.</translation></message>
     <message><source>输出预览</source><translation>Output Preview</translation></message>
     <message><source>勾选保留 · 点击选择</source><translation>Check to keep · Click to select</translation></message>
     <message><source>取消勾选后，该输出会在接受拆分时进入淘汰；点击输出卡片会选择左侧对应拆分框。</source><translation>Unchecked outputs are sent to Rejected when the split is accepted; clicking an output card selects the matching source box.</translation></message>
