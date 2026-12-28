@@ -2,7 +2,7 @@ name: Versioned QA Auto Delta
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, integration/v04-settings-text-duplicate-qa]
     paths:
       - "QA_VERSION.txt"
       - "QA_BASE.json"
@@ -27,7 +27,9 @@ jobs:
       - name: Resolve QA base and target artifact
         id: qa
         env:
-          TARGET_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          # A delivery-only PR against the QA integration branch repackages
+          # the existing Portable at its base. No new application build.
+          TARGET_SHA: ${{ github.base_ref == 'integration/v04-settings-text-duplicate-qa' && github.event.pull_request.base.sha || github.event.pull_request.head.sha || github.sha }}
         shell: pwsh
         run: |
           $base = Get-Content -LiteralPath "QA_BASE.json" -Raw | ConvertFrom-Json
@@ -43,6 +45,11 @@ jobs:
             if ($null -eq $targetArtifact) { Start-Sleep -Seconds 15 }
           }
           if ($null -eq $targetArtifact) { throw "No non-expired target QA artifact found for $env:TARGET_SHA ($targetName)" }
+          $baseInfo = gh api "repos/JInghoeg/face-lora-dataset-selector/actions/artifacts/$($base.artifact_id)" | ConvertFrom-Json
+          if ($baseInfo.expired -or $baseInfo.name -ne $base.artifact_name -or
+              [string]$baseInfo.workflow_run.id -ne $base.run_id -or $baseInfo.workflow_run.head_sha -ne $base.commit) {
+            throw "QA source build mismatch."
+          }
           "base_version=$($base.qa_version)" | Out-File $env:GITHUB_OUTPUT -Encoding utf8 -Append
           "base_artifact_id=$($base.artifact_id)" | Out-File $env:GITHUB_OUTPUT -Encoding utf8 -Append
           "base_run_id=$($base.run_id)" | Out-File $env:GITHUB_OUTPUT -Encoding utf8 -Append
@@ -108,7 +115,7 @@ jobs:
           $baseVersion="${{ steps.qa.outputs.base_version }}"
           $targetVersion="${{ steps.qa.outputs.target_version }}"
           $fixture=Join-Path $env:RUNNER_TEMP 'QaVersionedDeltaFixture'
-          $root=Join-Path $fixture 'QA'
+          $root=Join-Path $fixture 'FaceLoRA-QA'
           $app=Join-Path $root 'app'
           $old=Join-Path $fixture 'Face-LoRA-Dataset-Selector-v0.3.1'
           New-Item -ItemType Directory -Force -Path $root,$old | Out-Null
@@ -119,12 +126,17 @@ jobs:
           $cache=Join-Path $app '_userdata\cache'
           New-Item -ItemType Directory -Force -Path $cache | Out-Null
           '{"version":3,"analysis_version":4,"records":[{"path":"G:\\dataset\\Kinian.jpg","manual_status":"推荐","status":"推荐"}]}' | Set-Content -LiteralPath (Join-Path $cache 'current.json') -Encoding utf8
+          # Use a decoy legacy installation next to the managed QA fixture.
+          $legacy=Join-Path $fixture 'LegacyQA\app'
+          New-Item -ItemType Directory -Force -Path $legacy | Out-Null
+          '13582688113' | Set-Content (Join-Path $legacy '.unified-qa-artifact-id')
           $before=(Get-FileHash -LiteralPath (Join-Path $cache 'current.json') -Algorithm SHA256).Hash
           $oldCache=Join-Path $old '_userdata\cache'
           New-Item -ItemType Directory -Force -Path $oldCache | Out-Null
           Copy-Item -LiteralPath (Join-Path $app 'Face LoRA Dataset Selector.exe') -Destination (Join-Path $old 'Face LoRA Dataset Selector.exe')
           '{"version":3,"analysis_version":4,"records":[]}' | Set-Content -LiteralPath (Join-Path $oldCache 'old.json') -Encoding utf8
           $delta="$baseVersion-to-$targetVersion-directml.zip"
+          $oldHash=(Get-FileHash (Join-Path $oldCache 'old.json')).Hash
           # Ship the exact installer exercised here alongside the delta.
           Copy-Item -LiteralPath .\tools\qa-unified-v04.ps1 -Destination .\qa-unified-v04.ps1
           Write-Host "Installer SHA256: $((Get-FileHash .\qa-unified-v04.ps1 -Algorithm SHA256).Hash)"
@@ -142,7 +154,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "QA-to-QA delta installation failed." }
           $report=Get-Content (Join-Path $root 'QA_REPORT.json') -Raw | ConvertFrom-Json
           if ($report.status -ne 'prepared' -or $report.mode -ne 'verified-qa-to-qa-delta') { throw "QA-to-QA mode not verified." }
+          if ((Get-Content (Join-Path $legacy '.unified-qa-artifact-id') -Raw).Trim() -ne '13582688113') { throw "Unrelated install changed." }
           $after=(Get-FileHash -LiteralPath (Join-Path $cache 'current.json') -Algorithm SHA256).Hash
+          if ((Get-FileHash (Join-Path $oldCache 'old.json')).Hash -ne $oldHash) { throw 'Legacy state changed.' }
           if ($before -ne $after) { throw "Existing QA userdata changed." }
           if ((Get-Content -LiteralPath (Join-Path $app 'QA_VERSION.txt') -Raw).Trim() -ne $targetVersion) { throw "QA version did not upgrade." }
           if ((Get-Content -LiteralPath (Join-Path $app '.unified-qa-artifact-id') -Raw).Trim() -ne "${{ steps.qa.outputs.target_artifact_id }}") { throw "Artifact marker did not upgrade." }
